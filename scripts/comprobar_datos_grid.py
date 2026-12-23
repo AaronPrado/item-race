@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Comprueba qué datos de LoL ofrece GRID Open Access.
 
 Uso: python3 scripts/comprobar_datos_grid.py
