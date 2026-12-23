@@ -7,7 +7,13 @@ from operator import attrgetter
 
 import httpx
 
-from item_race.catalogo import Catalogo, ParcheDesconocido, cargar, comparar
+from item_race.catalogo import Catalogo, cargar, comparar
+from item_race.config import Claves, FaltaClave
+from item_race.descarga import descargar
+from item_race.parches import ParcheDesconocido
+from item_race.riot import ClaveRechazada, Riot, RiotNoResponde
+
+ERRORES_CON_EXPLICACION = (ParcheDesconocido, FaltaClave, ClaveRechazada, RiotNoResponde)
 
 
 def main(argumentos: Sequence[str] | None = None) -> int:
@@ -19,16 +25,30 @@ def main(argumentos: Sequence[str] | None = None) -> int:
     orden.add_argument("posterior", nargs="?", help="otro parche, para ver qué cambia del primero a este")
     orden.set_defaults(ejecutar=_catalogo)
 
+    orden = ordenes.add_parser("descargar", help="clasificatorias de Riot de uno o varios parches")
+    orden.add_argument("parches", nargs="+", metavar="parche", help="por ejemplo, 16.23 16.24")
+    orden.add_argument("--partidas", type=int, default=2000, help="cuántas de cada parche (por defecto, 2000)")
+    orden.set_defaults(ejecutar=_descargar)
+
     opciones = analizador.parse_args(argumentos)
     try:
         opciones.ejecutar(opciones)
-    except ParcheDesconocido as error:
+    except ERRORES_CON_EXPLICACION as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     except httpx.HTTPError as error:
         print(f"Error al descargar {error.request.url}: {error}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("Cortado", file=sys.stderr)
+        return 130
     return 0
+
+
+def _descargar(opciones: argparse.Namespace) -> None:
+    riot = Riot(Claves().exigir("riot_api_key"))
+    descargar(riot, opciones.parches, opciones.partidas)
+    print(f"Peticiones a Riot: {riot.peticiones}")
 
 
 def _catalogo(opciones: argparse.Namespace) -> None:

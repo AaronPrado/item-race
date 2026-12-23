@@ -1,7 +1,5 @@
 """Catálogo de objetos de cada parche, a partir de los datos públicos de Data Dragon."""
 
-import gzip
-import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from operator import attrgetter
@@ -10,16 +8,14 @@ from pathlib import Path
 import httpx
 from pydantic import BaseModel, Field, TypeAdapter
 
+from item_race import crudos
 from item_race.config import RAIZ
+from item_race.parches import ParcheDesconocido, numero_de_cliente
 
 DDRAGON = "https://ddragon.leagueoflegends.com"
 CARPETA = RAIZ / "data" / "raw" / "ddragon"
 GRIETA = "11"
 PRECIO_MINIMO = 2000
-
-
-class ParcheDesconocido(Exception):
-    """El texto no es un parche o Data Dragon no lo tiene."""
 
 
 @dataclass(frozen=True)
@@ -69,13 +65,13 @@ class _Fichero(BaseModel):
 
 def cargar(parche: str, carpeta: Path = CARPETA) -> Catalogo:
     """Catálogo de un parche. La primera vez descarga el fichero de Riot y lo guarda tal cual."""
-    numero = _numero_de_cliente(parche)
+    numero = numero_de_cliente(parche)
     if guardado := next(carpeta.glob(f"item_{numero}.*.json.gz"), None):
-        return interpretar(gzip.decompress(guardado.read_bytes()))
+        return interpretar(crudos.leer(guardado))
     version = _version_publicada(numero)
     contenido = _descargar(f"cdn/{version}/data/en_US/item.json")
     catalogo = interpretar(contenido)  # antes de guardar, para no conservar un fichero ilegible
-    _guardar(carpeta / f"item_{version}.json.gz", contenido)
+    crudos.guardar(carpeta / f"item_{version}.json.gz", contenido)
     return catalogo
 
 
@@ -115,29 +111,12 @@ def _por_nombre(objetos: Iterable[Objeto]) -> list[Objeto]:
     return sorted(objetos, key=attrgetter("nombre"))
 
 
-def _numero_de_cliente(parche: str) -> str:
-    """Los datos usan la numeración del cliente: lo que Riot anuncia como 26.24 es 16.24."""
-    partes = re.match(r"([0-9]+)\.([0-9]+)(\.|$)", parche)
-    if partes is None:
-        raise ParcheDesconocido(f"«{parche}» no es un parche. Se escribe como 16.24 o 26.24")
-    mayor, menor = int(partes[1]), int(partes[2])
-    return f"{mayor - 10 if mayor >= 25 else mayor}.{menor}"
-
-
 def _version_publicada(numero: str) -> str:
     versiones = TypeAdapter(list[str]).validate_json(_descargar("api/versions.json"))
     for version in versiones:
         if version.startswith(f"{numero}."):
             return version
     raise ParcheDesconocido(f"Data Dragon no tiene el parche {numero}. El último es {versiones[0]}")
-
-
-def _guardar(destino: Path, contenido: bytes) -> None:
-    """Escribe aparte y renombra, para que un corte no deje un fichero a medias."""
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    temporal = destino.with_suffix(".tmp")
-    temporal.write_bytes(gzip.compress(contenido))
-    temporal.replace(destino)
 
 
 def _descargar(ruta: str) -> bytes:

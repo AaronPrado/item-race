@@ -7,7 +7,8 @@ import pytest
 from pydantic import ValidationError
 
 from item_race import catalogo, cli
-from item_race.catalogo import ParcheDesconocido, cargar, comparar, interpretar
+from item_race.catalogo import cargar, comparar, interpretar
+from item_race.parches import ParcheDesconocido
 
 
 def objeto(nombre, precio, *, de=(), a=(), comprable=True, grieta=True, etiquetas=(), viene_de=None):
@@ -103,18 +104,9 @@ def ddragon(monkeypatch):
     return pedido
 
 
-@pytest.mark.parametrize(
-    ("parche", "version"),
-    [
-        ("16.24", "16.24.1"),
-        ("16.24.643.1234", "16.24.1"),  # como lo da Riot en cada partida
-        ("26.24", "16.24.1"),  # como lo anuncia Riot
-        ("27.01", "17.1.1"),
-        ("16.2", "16.2.1"),
-    ],
-)
-def test_reconoce_las_formas_de_escribir_un_parche(parche, version, ddragon, tmp_path):
-    assert cargar(parche, tmp_path).version == version
+def test_usa_la_version_publicada_de_ese_parche(ddragon, tmp_path):
+    assert cargar("16.24", tmp_path).version == "16.24.1"
+    assert cargar("16.2", tmp_path).version == "16.2.1"
 
 
 def test_cada_parche_se_descarga_una_sola_vez(ddragon, tmp_path):
