@@ -20,6 +20,15 @@ La segunda orden activa la revisión de claves antes de cada commit. El primero 
 
 Para usar las API, copia `.env.example` en `.env` y rellena las claves. Los tests no las necesitan.
 
+## Uso
+
+```bash
+uv run item-race catalogo 16.24        # objetos completados de un parche
+uv run item-race catalogo 16.20 16.24  # qué cambia de un parche a otro
+```
+
+Los datos se descargan la primera vez y se guardan en `data/`. No hacen falta claves.
+
 ## Comprobaciones
 
 GitHub Actions pasa estas mismas y busca claves en todo el historial:

@@ -1,0 +1,60 @@
+"""Órdenes de consola: `uv run item-race <orden>`."""
+
+import argparse
+import sys
+from collections.abc import Sequence
+from operator import attrgetter
+
+import httpx
+
+from item_race.catalogo import Catalogo, ParcheDesconocido, cargar, comparar
+
+
+def main(argumentos: Sequence[str] | None = None) -> int:
+    analizador = argparse.ArgumentParser(prog="item-race", description="Carrera de objetos en partidas de LoL.")
+    ordenes = analizador.add_subparsers(metavar="orden", required=True)
+
+    orden = ordenes.add_parser("catalogo", help="objetos completados de un parche, o qué cambia entre dos")
+    orden.add_argument("parche", help="por ejemplo, 16.24")
+    orden.add_argument("posterior", nargs="?", help="otro parche, para ver qué cambia del primero a este")
+    orden.set_defaults(ejecutar=_catalogo)
+
+    opciones = analizador.parse_args(argumentos)
+    try:
+        opciones.ejecutar(opciones)
+    except ParcheDesconocido as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    except httpx.HTTPError as error:
+        print(f"Error al descargar {error.request.url}: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _catalogo(opciones: argparse.Namespace) -> None:
+    catalogo = cargar(opciones.parche)
+    if opciones.posterior:
+        _mostrar_cambios(catalogo, cargar(opciones.posterior))
+    else:
+        _mostrar_completados(catalogo)
+
+
+def _mostrar_completados(catalogo: Catalogo) -> None:
+    print(f"Parche {catalogo.version}: {len(catalogo.completados)} objetos completados")
+    for objeto in sorted(catalogo.completados.values(), key=attrgetter("nombre")):
+        print(f"  {objeto.precio}  {objeto.nombre}")
+    print(f"\nTransformaciones, que cuentan como el mismo objeto: {len(catalogo.transformaciones)}")
+    for transformado, original in catalogo.transformaciones.items():
+        print(f"  {catalogo.objetos[original].nombre} → {catalogo.objetos[transformado].nombre}")
+
+
+def _mostrar_cambios(antes: Catalogo, despues: Catalogo) -> None:
+    cambios = comparar(antes, despues)
+    print(f"Del parche {antes.version} al {despues.version}")
+    for titulo, objetos in (("Altas", cambios.altas), ("Bajas", cambios.bajas)):
+        print(f"\n{titulo}: {len(objetos)}")
+        for objeto in objetos:
+            print(f"  {objeto.precio}  {objeto.nombre}")
+    print(f"\nCambios de precio: {len(cambios.precios)}")
+    for viejo, nuevo in cambios.precios:
+        print(f"  {viejo.precio} → {nuevo.precio}  {nuevo.nombre}")
