@@ -1,0 +1,17 @@
+# Reglas propias: las que gitleaks trae de serie no conocen las claves de Riot ni las de GRID.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "riot-api-key"
+description = "Clave de la API de Riot"
+regex = '''\bRGAPI-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b'''
+
+# Las de GRID no llevan prefijo: son 40 letras y números. Un hash de commit mide lo mismo,
+# pero solo usa 16 caracteres distintos y su entropía nunca pasa de 4.
+[[rules]]
+id = "grid-api-key"
+description = "Clave de la API de GRID"
+regex = '''\b[0-9A-Za-z]{40}\b'''
+entropy = 4.0

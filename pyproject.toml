@@ -1,0 +1,39 @@
+[project]
+name = "item-race"
+version = "0.1.0"
+description = "Predice el siguiente objeto de cada campeón y quién lo completa antes en partidas profesionales de LoL"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = "==3.13.*"
+dependencies = [
+    "pydantic-settings>=2.16.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# Además de las reglas que ruff activa de serie:
+extend-select = [
+    "B",   # errores silenciosos, como un zip que recorta la lista más larga
+    "DTZ", # fechas sin zona horaria: los bloques de validación dependen de la hora
+]
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["tests"]
+strict = true
+addopts = ["-ra"] # muestra por qué se omite un test
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
+]
