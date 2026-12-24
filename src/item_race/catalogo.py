@@ -31,7 +31,33 @@ class Catalogo:
     version: str
     objetos: dict[int, Objeto]  # todos los de la Grieta, también componentes y consumibles
     completados: dict[int, Objeto]
+    usos: dict[int, frozenset[int]]  # de cada componente, los completados en los que entra, aunque no sea directamente
     transformaciones: dict[int, int]  # del objeto transformado al que se compró: de Muramana a Manamune
+
+    def cuenta(self, objeto: int) -> bool:
+        """Si es un objeto completado o un componente de alguno."""
+        return objeto in self.completados or objeto in self.usos
+
+    def original(self, objeto: int) -> int:
+        """El que se compró, si este es su transformación."""
+        return self.transformaciones.get(objeto, objeto)
+
+    def valor(self, objetos: Iterable[int]) -> int:
+        return sum(self.objetos[objeto].precio for objeto in objetos)
+
+    def gastar(self, objeto: int, inventario: list[int]) -> list[int]:
+        """Quita del inventario lo que la tienda descuenta al comprar un objeto, y lo devuelve.
+
+        Si falta un componente, descuenta los que lo forman.
+        """
+        gastados = []
+        for componente in self.objetos[objeto].componentes:
+            if componente in inventario:
+                inventario.remove(componente)
+                gastados.append(componente)
+            else:
+                gastados += self.gastar(componente, inventario)
+        return gastados
 
 
 @dataclass(frozen=True)
@@ -81,7 +107,9 @@ def interpretar(contenido: bytes) -> Catalogo:
     # Los identificadores de seis cifras son copias para otros modos de juego.
     grieta = {i: o for i, o in fichero.data.items() if i < 100_000 and o.maps.get(GRIETA)}
     se_compran = {i for i, o in grieta.items() if o.gold.purchasable}
-    objetos = {i: Objeto(i, o.name, o.gold.total, tuple(o.componentes)) for i, o in grieta.items()}
+    objetos = {
+        i: Objeto(i, o.name, o.gold.total, tuple(c for c in o.componentes if c in grieta)) for i, o in grieta.items()
+    }
     completados = {
         i: objetos[i]
         for i, o in grieta.items()
@@ -91,10 +119,26 @@ def interpretar(contenido: bytes) -> Catalogo:
         and "Boots" not in o.tags
         and se_compran.isdisjoint(o.mejoras)
     }
-    transformaciones = {
-        i: o.viene_de for i, o in grieta.items() if o.viene_de is not None and o.viene_de in completados
+    recetas = {i: _componentes(i, objetos) for i in completados}
+    usos = {c: frozenset(i for i in completados if c in recetas[i]) for c in frozenset().union(*recetas.values())}
+    # Shattered Armguard es un Seeker's Armguard ya usado. Riot no los relaciona, pero tienen la misma
+    # receta y las mismas mejoras, y ninguna receta pide el usado.
+    usados = {
+        i: original
+        for i, o in grieta.items()
+        for original in usos
+        if i not in usos
+        and o.componentes
+        and (o.componentes, o.mejoras) == (grieta[original].componentes, grieta[original].mejoras)
     }
-    return Catalogo(fichero.version, objetos, completados, transformaciones)
+    transformados = {i: o.viene_de for i, o in grieta.items() if o.viene_de is not None and o.viene_de in completados}
+    return Catalogo(fichero.version, objetos, completados, usos, transformados | usados)
+
+
+def _componentes(objeto: int, objetos: dict[int, Objeto]) -> frozenset[int]:
+    """Los de su receta, los de las recetas de estos y así hasta los básicos."""
+    directos = objetos[objeto].componentes
+    return frozenset(directos).union(*(_componentes(c, objetos) for c in directos))
 
 
 def comparar(antes: Catalogo, despues: Catalogo) -> Cambios:

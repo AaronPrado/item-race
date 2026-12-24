@@ -12,12 +12,22 @@ from item_race.config import Claves, FaltaClave
 from item_race.descarga import descargar
 from item_race.parches import ParcheDesconocido
 from item_race.riot import ClaveRechazada, Riot, RiotNoResponde
+from item_race.tablas import InventariosIncorrectos, SinPartidas, procesar
 
-ERRORES_CON_EXPLICACION = (ParcheDesconocido, FaltaClave, ClaveRechazada, RiotNoResponde)
+ERRORES_CON_EXPLICACION = (
+    ParcheDesconocido,
+    FaltaClave,
+    ClaveRechazada,
+    RiotNoResponde,
+    SinPartidas,
+    InventariosIncorrectos,
+)
 
 
 def main(argumentos: Sequence[str] | None = None) -> int:
-    analizador = argparse.ArgumentParser(prog="item-race", description="Carrera de objetos en partidas de LoL.")
+    analizador = argparse.ArgumentParser(
+        prog="item-race", description="Siguiente objeto de cada campeón en partidas de LoL."
+    )
     ordenes = analizador.add_subparsers(metavar="orden", required=True)
 
     orden = ordenes.add_parser("catalogo", help="objetos completados de un parche, o qué cambia entre dos")
@@ -29,6 +39,10 @@ def main(argumentos: Sequence[str] | None = None) -> int:
     orden.add_argument("parches", nargs="+", metavar="parche", help="por ejemplo, 16.23 16.24")
     orden.add_argument("--partidas", type=int, default=2000, help="cuántas de cada parche (por defecto, 2000)")
     orden.set_defaults(ejecutar=_descargar)
+
+    orden = ordenes.add_parser("procesar", help="convierte las partidas descargadas en tablas para entrenar")
+    orden.add_argument("parches", nargs="+", metavar="parche", help="por ejemplo, 16.23 16.24")
+    orden.set_defaults(ejecutar=_procesar)
 
     opciones = analizador.parse_args(argumentos)
     try:
@@ -49,6 +63,10 @@ def _descargar(opciones: argparse.Namespace) -> None:
     riot = Riot(Claves().exigir("riot_api_key"))
     descargar(riot, opciones.parches, opciones.partidas)
     print(f"Peticiones a Riot: {riot.peticiones}")
+
+
+def _procesar(opciones: argparse.Namespace) -> None:
+    procesar(opciones.parches)
 
 
 def _catalogo(opciones: argparse.Namespace) -> None:

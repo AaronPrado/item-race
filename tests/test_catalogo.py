@@ -5,27 +5,11 @@ import json
 import httpx
 import pytest
 from pydantic import ValidationError
+from simulacion import fichero, objeto
 
 from item_race import catalogo, cli
 from item_race.catalogo import cargar, comparar, interpretar
 from item_race.parches import ParcheDesconocido
-
-
-def objeto(nombre, precio, *, de=(), a=(), comprable=True, grieta=True, etiquetas=(), viene_de=None):
-    """Un objeto con el formato de Data Dragon, que omite los campos vacíos."""
-    datos = {
-        "name": nombre,
-        "gold": {"total": precio, "purchasable": comprable},
-        "maps": {"11": grieta, "12": True},
-        "tags": list(etiquetas),
-    }
-    opcionales = {"from": [str(i) for i in de], "into": [str(i) for i in a], "specialRecipe": viene_de}
-    return datos | {campo: valor for campo, valor in opcionales.items() if valor}
-
-
-def fichero(objetos, version="16.24.1"):
-    return json.dumps({"version": version, "data": objetos}).encode()
-
 
 ESPADA = {"1036": objeto("Espada", 350, a=[3031])}
 FILO = {"3031": objeto("Filo", 3500, de=[1036])}
@@ -66,6 +50,27 @@ def test_una_transformacion_es_el_mismo_objeto():
     resultado = interpretar(fichero(ESPADA | manamune | muramana | apoyo))
     assert list(resultado.completados) == [3004]
     assert resultado.transformaciones == {3042: 3004}
+
+
+def test_un_componente_usado_es_el_mismo_objeto():
+    """Como Shattered Armguard, que ninguna receta pide y Riot no relaciona con Seeker's Armguard."""
+    reloj = {"3157": objeto("Reloj", 3250, de=[2420])}
+    brazales = {
+        "2420": objeto("Brazal", 1600, de=[1036], a=[3157]),
+        "2421": objeto("Brazal usado", 1600, de=[1036], a=[3157]),
+        "2422": objeto("Otro con otra receta", 1600, de=[1036, 1036], a=[3157]),
+        "2423": objeto("Otro sin receta", 1600, a=[3157]),
+    }
+    assert interpretar(fichero(ESPADA | reloj | brazales)).transformaciones == {2421: 2420}
+
+
+def test_que_completados_usan_cada_componente():
+    pico = {"1037": objeto("Pico", 875, a=[3077]), "3077": objeto("Tiamat", 1200, de=[1037], a=[3074])}
+    hidra = {"3074": objeto("Hidra", 3300, de=[3077, 1036]), "4000": objeto("De otro mapa", 100, grieta=False)}
+    resultado = interpretar(fichero(ESPADA | FILO | pico | hidra | {"5000": objeto("Suelto", 2000, de=[4000])}))
+    assert resultado.usos == {1036: {3031, 3074}, 1037: {3074}, 3077: {3074}}
+    assert [i for i in resultado.objetos if not resultado.cuenta(i)] == []
+    assert resultado.objetos[5000].componentes == ()  # lo que no es de la Grieta no se puede tener
 
 
 def test_comparar_dos_parches():
@@ -146,6 +151,7 @@ def test_catalogo_real_de_la_16_24(pytestconfig):
         "Fimbulwinter": "Winter's Approach",
         "Muramana": "Manamune",
         "Seraph's Embrace": "Archangel's Staff",
+        "Shattered Armguard": "Seeker's Armguard",
     }
 
 
