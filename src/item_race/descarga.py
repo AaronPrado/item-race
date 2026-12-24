@@ -63,6 +63,11 @@ class Manifiesto:
         consulta = "SELECT count(*) FROM partidas WHERE parche = ? AND descarte IS NULL"
         return self._bd.execute(consulta, [parche]).fetchone()[0]
 
+    def partidas(self, parche: str) -> list[tuple[str, int]]:
+        """Las guardadas de un parche, de la más antigua a la más reciente, con su hora de inicio."""
+        consulta = "SELECT id, inicio FROM partidas WHERE parche = ? AND descarte IS NULL ORDER BY inicio, id"
+        return self._bd.execute(consulta, [parche]).fetchall()
+
     def de_jugador(self, parche: str, jugador: str) -> int:
         consulta = "SELECT count(*) FROM partidas WHERE parche = ? AND jugador = ?"
         return self._bd.execute(consulta, [parche, jugador]).fetchone()[0]
@@ -88,11 +93,15 @@ def descargar(
     with closing(Manifiesto(carpeta / "manifiesto.sqlite")) as manifiesto:
         for parche, (desde, hasta) in ventanas.items():
             for identificador, jugador in _pendientes(riot, manifiesto, parche, por_parche, desde, hasta):
-                if motivo := _descargar_una(riot, manifiesto, carpeta / parche, identificador, parche, jugador):
+                if motivo := _descargar_una(riot, manifiesto, carpeta, identificador, parche, jugador):
                     manifiesto.descartar(identificador, parche, jugador, motivo)
                 elif (hechas := manifiesto.guardadas(parche)) % AVISAR_CADA == 0:
                     avisar(f"{datetime.now(UTC).astimezone():%H:%M}  {parche}: {hechas} de {por_parche}")
             avisar(f"{parche}: {manifiesto.guardadas(parche)} partidas de {por_parche}")
+
+
+def ruta(carpeta: Path, parche: str, identificador: str) -> Path:
+    return carpeta / parche / f"{identificador}.json.gz"
 
 
 def _pendientes(
@@ -140,6 +149,6 @@ def _descargar_una(
     if timeline is None:
         return "sin timeline"
     contenido = b'{"partida":' + partida + b',"timeline":' + timeline + b"}"
-    crudos.guardar(carpeta / f"{identificador}.json.gz", contenido)
+    crudos.guardar(ruta(carpeta, parche, identificador), contenido)
     manifiesto.anotar(identificador, parche, jugador, info, hashlib.sha256(contenido).hexdigest())
     return None

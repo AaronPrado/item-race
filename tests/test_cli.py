@@ -4,6 +4,7 @@ import pytest
 
 from item_race import cli
 from item_race.riot import ClaveRechazada
+from item_race.tablas import InventariosIncorrectos, SinPartidas
 
 
 @pytest.mark.parametrize(
@@ -19,3 +20,14 @@ def test_descargar_explica_por_que_para(error, codigo, mensaje, monkeypatch, cap
     monkeypatch.setattr(cli, "descargar", fallar)
     assert cli.main(["descargar", "16.23", "16.24", "--partidas", "5"]) == codigo
     assert capsys.readouterr().err == mensaje
+
+
+@pytest.mark.parametrize("error", [SinPartidas("no hay ninguna"), InventariosIncorrectos("no cuadran")])
+def test_procesar_explica_por_que_para(error, monkeypatch, capsys):
+    def fallar(parches):
+        assert parches == ["16.23", "16.24"]
+        raise error
+
+    monkeypatch.setattr(cli, "procesar", fallar)
+    assert cli.main(["procesar", "16.23", "16.24"]) == 1
+    assert capsys.readouterr().err == f"Error: {error}\n"
