@@ -3,6 +3,7 @@
 import pytest
 
 from item_race import cli
+from item_race.bloques import BloquesSolapados, PartidasInsuficientes
 from item_race.riot import ClaveRechazada
 from item_race.tablas import InventariosIncorrectos, SinPartidas
 
@@ -30,4 +31,15 @@ def test_procesar_explica_por_que_para(error, monkeypatch, capsys):
 
     monkeypatch.setattr(cli, "procesar", fallar)
     assert cli.main(["procesar", "16.23", "16.24"]) == 1
+    assert capsys.readouterr().err == f"Error: {error}\n"
+
+
+@pytest.mark.parametrize("error", [PartidasInsuficientes("faltan partidas"), BloquesSolapados("se solapan")])
+def test_evaluar_explica_por_que_para(error, monkeypatch, capsys):
+    def fallar(parche):
+        assert parche == "16.24"
+        raise error
+
+    monkeypatch.setattr("item_race.informe.generar", fallar)
+    assert cli.main(["evaluar", "16.24"]) == 1
     assert capsys.readouterr().err == f"Error: {error}\n"

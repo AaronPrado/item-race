@@ -1,7 +1,5 @@
 """Las tablas salen de las partidas descargadas, y solo se sustituyen si la reconstrucción es fiable."""
 
-import json
-from contextlib import closing
 from datetime import UTC, datetime
 
 import duckdb
@@ -17,11 +15,12 @@ from simulacion import (
     MURAMANA,
     anulacion,
     compra,
+    descargar,
     destruido,
     partida,
 )
 
-from item_race import crudos, descarga, tablas
+from item_race import tablas
 from item_race.estado import ROLES
 from item_race.tablas import COLUMNAS, InventariosIncorrectos, SinPartidas, procesar
 
@@ -49,17 +48,6 @@ def crudas(tmp_path):
 @pytest.fixture
 def carpeta(tmp_path):
     return tmp_path / "tablas"
-
-
-def descargar(crudas, identificador, datos, *, parche="16.24", inicio=1_796_860_800_000, descarte=None):
-    """Deja la partida como la dejaría la descarga, o la descarta."""
-    crudos.guardar(descarga.ruta(crudas, parche, identificador), json.dumps(datos).encode())
-    with closing(descarga.Manifiesto(crudas / "manifiesto.sqlite")) as manifiesto:
-        if descarte:
-            manifiesto.descartar(identificador, parche, "ana", descarte)
-        else:
-            info = descarga._Info(gameVersion=f"{parche}.1.1", gameDuration=1230, gameStartTimestamp=inicio)
-            manifiesto.anotar(identificador, parche, "ana", info, "hash")
 
 
 def leer(carpeta, tabla, parche="16.24"):

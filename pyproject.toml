@@ -1,7 +1,7 @@
 [project]
 name = "item-race"
 version = "0.1.0"
-description = "Predice el siguiente objeto de cada campeón y quién lo completa antes en partidas profesionales de LoL"
+description = "Predice el siguiente objeto de cada campeón y muestra el oro que le falta en partidas profesionales de LoL"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -9,8 +9,10 @@ requires-python = "==3.13.*"
 dependencies = [
     "duckdb>=2.0.1",
     "httpx>=0.29.0",
+    "numpy>=2.5.5",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "scipy>=1.18.1",
 ]
 
 [project.scripts]

@@ -8,7 +8,7 @@ Proyecto de portfolio, no comercial y sin ningún uso en apuestas. Está en cons
 
 During professional League of Legends matches, item-race predicts the next item each champion will complete and shows how much gold they still need to finish it, next to their lane opponent.
 
-This is a non-commercial portfolio project in data and machine learning engineering, with no use in betting. It is a work in progress: so far it builds the catalog of completed items for each patch, downloads ranked matches from the Riot Games API and turns them into training tables. The rest of the documentation is in Spanish.
+This is a non-commercial portfolio project in data and machine learning engineering, with no use in betting. It is a work in progress: so far it builds the catalog of completed items for each patch, downloads ranked matches from the Riot Games API, turns them into training tables and measures how often a baseline gets the next item right. The rest of the documentation is in Spanish.
 
 ## Instalación
 
@@ -31,6 +31,7 @@ uv run item-race catalogo 16.20 16.24            # qué cambia de un parche a ot
 uv run item-race descargar 16.23 16.24           # 2.000 clasificatorias de cada parche
 uv run item-race descargar 16.24 --partidas 100  # o las que se pidan
 uv run item-race procesar 16.23 16.24            # las convierte en tablas para entrenar
+uv run item-race evaluar 16.24                   # mide cuánto acierta el baseline en un parche
 ```
 
 Los datos se guardan en `data/` y no se vuelven a pedir. El catálogo no necesita clave.
@@ -49,6 +50,12 @@ Las clasificatorias son de EUW, empezando por Challenger, y necesitan la de Riot
 - **Equipos:** `A` es el azul y `B`, el rojo.
 - **Instantes:** hay uno por minuto de partida, que es lo que da Riot.
 - **Inventario:** Riot no lo da durante la partida, así que se reconstruye con las compras, las ventas y las anulaciones. Si al final coincide con el de Riot en menos del 99,5 % de los jugadores, la orden falla y no cambia las tablas.
+
+`evaluar` ajusta el baseline, mide cuánto acierta el siguiente objeto y guarda el informe en `data/informes/`. Necesita las tablas del parche y de alguno anterior.
+
+- **Baseline:** la frecuencia con que ese campeón completa cada objeto en su rol, contando por separado el primero, el segundo, el tercero y los demás. Se multiplica por la parte del precio que el jugador ya tiene en componentes. Las partidas del parche actual pesan más.
+- **Bloques:** las partidas se reparten por parche y fecha. Los ajustes se eligen con el parche anterior, y se mide en la segunda mitad del actual, siempre con partidas posteriores a las usadas para ajustar.
+- **Informe:** log loss, aciertos, calibración y error del oro restante, con intervalos al 95 % y desglosados por momento, rol y parche.
 
 ## Comprobaciones
 

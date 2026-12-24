@@ -2,7 +2,9 @@
 
 import json
 import random
+from contextlib import closing
 
+from item_race import crudos, descarga
 from item_race.catalogo import interpretar
 from item_race.estado import ROLES
 from item_race.timeline import Descargada
@@ -111,6 +113,17 @@ def partida(eventos=(), minutos=20, finales=None, roles=ROLES):
 
 def leida(*eventos, **opciones):
     return Descargada.model_validate(partida(eventos, **opciones))
+
+
+def descargar(crudas, identificador, datos, *, parche="16.24", inicio=1_796_860_800_000, descarte=None):
+    """Deja la partida como la dejaría la descarga, o la descarta."""
+    crudos.guardar(descarga.ruta(crudas, parche, identificador), json.dumps(datos).encode())
+    with closing(descarga.Manifiesto(crudas / "manifiesto.sqlite")) as manifiesto:
+        if descarte:
+            manifiesto.descartar(identificador, parche, "ana", descarte)
+        else:
+            info = descarga._Info(gameVersion=f"{parche}.1.1", gameDuration=1230, gameStartTimestamp=inicio)
+            manifiesto.anotar(identificador, parche, "ana", info, "hash")
 
 
 def eventos_al_azar(semilla, minutos=20):

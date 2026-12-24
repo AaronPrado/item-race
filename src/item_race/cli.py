@@ -7,6 +7,7 @@ from operator import attrgetter
 
 import httpx
 
+from item_race.bloques import BloquesSolapados, PartidasInsuficientes
 from item_race.catalogo import Catalogo, cargar, comparar
 from item_race.config import Claves, FaltaClave
 from item_race.descarga import descargar
@@ -21,6 +22,8 @@ ERRORES_CON_EXPLICACION = (
     RiotNoResponde,
     SinPartidas,
     InventariosIncorrectos,
+    PartidasInsuficientes,
+    BloquesSolapados,
 )
 
 
@@ -43,6 +46,10 @@ def main(argumentos: Sequence[str] | None = None) -> int:
     orden = ordenes.add_parser("procesar", help="convierte las partidas descargadas en tablas para entrenar")
     orden.add_argument("parches", nargs="+", metavar="parche", help="por ejemplo, 16.23 16.24")
     orden.set_defaults(ejecutar=_procesar)
+
+    orden = ordenes.add_parser("evaluar", help="mide cuánto acierta el baseline en un parche y escribe el informe")
+    orden.add_argument("parche", help="por ejemplo, 16.24; se ajusta con los anteriores que haya en las tablas")
+    orden.set_defaults(ejecutar=_evaluar)
 
     opciones = analizador.parse_args(argumentos)
     try:
@@ -67,6 +74,12 @@ def _descargar(opciones: argparse.Namespace) -> None:
 
 def _procesar(opciones: argparse.Namespace) -> None:
     procesar(opciones.parches)
+
+
+def _evaluar(opciones: argparse.Namespace) -> None:
+    from item_race.informe import generar  # aquí, porque scipy tarda un segundo y las demás órdenes no lo usan
+
+    generar(opciones.parche)
 
 
 def _catalogo(opciones: argparse.Namespace) -> None:
