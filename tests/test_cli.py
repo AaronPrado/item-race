@@ -4,7 +4,7 @@ import pytest
 
 from item_race import cli
 from item_race.bloques import BloquesSolapados, PartidasInsuficientes
-from item_race.riot import ClaveRechazada
+from item_race.config import ClaveEnUso, ClaveRechazada
 from item_race.tablas import InventariosIncorrectos, SinPartidas
 
 
@@ -43,3 +43,21 @@ def test_evaluar_explica_por_que_para(error, monkeypatch, capsys):
     monkeypatch.setattr("item_race.informe.generar", fallar)
     assert cli.main(["evaluar", "16.24"]) == 1
     assert capsys.readouterr().err == f"Error: {error}\n"
+
+
+@pytest.mark.parametrize(("opciones", "tipo"), [([], "ESPORTS"), (["--prueba"], "LOOPFEED")])
+def test_directo_sigue_las_series_de_ese_tipo(opciones, tipo, monkeypatch, capsys):
+    monkeypatch.setenv("GRID_API_KEY", "falsa")
+    monkeypatch.setattr("item_race.directo.seguir", lambda grid, pedido: print(pedido))
+    assert cli.main(["directo", *opciones]) == 0
+    assert capsys.readouterr().out == f"{tipo}\nPeticiones a GRID: 0\n"
+
+
+def test_directo_explica_por_que_para(monkeypatch, capsys):
+    def fallar(_grid, _tipo):
+        raise ClaveEnUso("ya hay otro en marcha")
+
+    monkeypatch.setenv("GRID_API_KEY", "falsa")
+    monkeypatch.setattr("item_race.directo.seguir", fallar)
+    assert cli.main(["directo"]) == 1
+    assert capsys.readouterr().err == "Error: ya hay otro en marcha\n"

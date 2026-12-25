@@ -95,7 +95,7 @@ def test_distingue_el_primer_objeto_del_segundo(tmp_path):
 
 def test_nunca_mide_con_partidas_que_ya_ha_contado(al_azar, monkeypatch):
     contadas, medidas = [], []
-    contar, cargar = evaluacion._contar, casos.cargar
+    contar, cargar = evaluacion.contar, casos.cargar
 
     def al_contar(bd, partidas, actual):
         contadas.append(partidas)
@@ -105,7 +105,7 @@ def test_nunca_mide_con_partidas_que_ya_ha_contado(al_azar, monkeypatch):
         medidas.append(bloque)
         return cargar(bd, bloque, catalogo)
 
-    monkeypatch.setattr(evaluacion, "_contar", al_contar)
+    monkeypatch.setattr(evaluacion, "contar", al_contar)
     monkeypatch.setattr(casos, "cargar", al_cargar)
     bloques = evaluar("16.24", al_azar).bloques
 

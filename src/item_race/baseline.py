@@ -3,10 +3,14 @@
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import NamedTuple
 
+import duckdb
 import numpy as np
 
+from item_race import tablas
+from item_race.bloques import Inicio
 from item_race.catalogo import Catalogo
 from item_race.estado import ROLES
 
@@ -37,6 +41,9 @@ class Ajustes:
     potencia: float = 1.0  # a la que se elevan las probabilidades; más de 1 da más confianza a las altas
 
 
+ELEGIDOS = Ajustes(peso=2, mezcla=10, minimo=0.005)  # por `evaluar 16.24`, que los elige con la 16.23
+
+
 @dataclass(frozen=True)
 class Baseline:
     """Los vectores y las matrices tienen una columna por objeto completado, por orden de identificador."""
@@ -55,6 +62,36 @@ class Baseline:
         puntos *= np.maximum(avance / self.precios, self.ajustes.minimo)
         puntos[tiene] = 0
         return elevar(puntos, self.ajustes.potencia)
+
+
+class Entrenado(NamedTuple):
+    baseline: Baseline
+    partidas: int
+    del_parche: int  # cuántas son del parche que se predice
+
+
+def entrenar(parche: str, catalogo: Catalogo, carpeta: Path = tablas.CARPETA) -> Entrenado:
+    """El baseline ajustado con todas las partidas de las tablas, para predecir las que se juegan ahora."""
+    with duckdb.connect() as bd:
+        partidas = tablas.abrir(bd, carpeta)
+        baseline = ajustar(contar(bd, partidas, parche), catalogo, ELEGIDOS)
+    return Entrenado(baseline, len(partidas), sum(inicio.parche == parche for inicio in partidas))
+
+
+def contar(bd: duckdb.DuckDBPyConnection, partidas: Sequence[Inicio], actual: str) -> list[Cuenta]:
+    """Cuántas veces se completa cada objeto en esas partidas, a partir de la vista `completados`."""
+    filas = bd.execute(
+        """WITH ordenados AS (
+            SELECT
+                campeon, rol, objeto, parche,
+                row_number() OVER (PARTITION BY partida, lado, rol ORDER BY ms, objeto) - 1 AS anteriores
+            FROM completados
+            WHERE partida IN (SELECT unnest($2))
+        )
+        SELECT campeon, rol, anteriores, objeto, parche = $1, count(*) FROM ordenados GROUP BY ALL ORDER BY ALL""",
+        [actual, [inicio.partida for inicio in partidas]],
+    ).fetchall()
+    return [Cuenta(*fila) for fila in filas]
 
 
 def ajustar(cuentas: Iterable[Cuenta], catalogo: Catalogo, ajustes: Ajustes) -> Baseline:

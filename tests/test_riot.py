@@ -6,7 +6,8 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from item_race.riot import INTENTOS, ClaveRechazada, Riot, RiotNoResponde
+from item_race.config import ClaveRechazada
+from item_race.riot import INTENTOS, Riot, RiotNoResponde
 
 
 def cliente(*respuestas):

@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from simulacion import CATALOGO, CUCHILLA, FILO, MANAMUNE, RELOJ, fichero, objeto
+from simulacion import CATALOGO, CUCHILLA, FILO, MANAMUNE, RELOJ, crear_tablas, fichero, objeto
 
-from item_race.baseline import SUELO, Ajustes, Cuenta, ajustar, elevar
+from item_race.baseline import ELEGIDOS, SUELO, Ajustes, Cuenta, ajustar, elevar, entrenar
 from item_race.catalogo import interpretar
 
 OBJETOS = sorted(CATALOGO.completados)  # Manamune, Filo, Cuchilla y Reloj
@@ -113,3 +113,27 @@ def test_elevar_da_confianza_sin_cambiar_el_orden():
     despues = elevar(antes, 2)
     assert despues[0] == pytest.approx(np.array([0.25, 0.09, 0.04, 0]) / 0.38)
     assert elevar(antes, 1)[0] == pytest.approx(antes[0])
+
+
+def test_se_entrena_con_todas_las_partidas_y_mas_con_las_del_parche(tmp_path):
+    ana = ("Ana", "TOP")
+    crear_tablas(
+        tmp_path,
+        [
+            ("16.23", "EUW1_1", *ana, 900_000, FILO),
+            ("16.23", "EUW1_2", *ana, 900_000, FILO),
+            ("16.24", "EUW1_3", *ana, 900_000, RELOJ),
+            ("16.24", "EUW1_3", *ana, 1_500_000, CUCHILLA),  # el segundo de esa partida
+        ],
+    )
+    entrenado = entrenar("16.24", CATALOGO, tmp_path)
+    assert (entrenado.partidas, entrenado.del_parche) == (3, 1)
+    cuentas = [
+        *de_ana({FILO: 2}),
+        *de_ana({RELOJ: 1}, actual=True),
+        *de_ana({CUCHILLA: 1}, actual=True, anteriores=1),
+    ]
+    esperado = ajustar(cuentas, CATALOGO, ELEGIDOS)
+    assert np.array_equal(entrenado.baseline.por_campeon[ana], esperado.por_campeon[ana])
+    assert np.array_equal(entrenado.baseline.por_rol["TOP"], esperado.por_rol["TOP"])
+    assert entrenar("27.01", CATALOGO, tmp_path)[1:] == (3, 0)  # con uno sin partidas valen las anteriores

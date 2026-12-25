@@ -10,9 +10,10 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
+from item_race.config import ClaveRechazada
 from item_race.descarga import POR_JUGADOR, descargar
 from item_race.parches import ventana
-from item_race.riot import ClaveRechazada, Riot
+from item_race.riot import Riot
 
 
 class ServidorFalso:

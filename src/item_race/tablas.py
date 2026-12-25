@@ -18,6 +18,7 @@ import duckdb
 
 from item_race import catalogo as catalogos
 from item_race import crudos, descarga, etiquetas, features, timeline
+from item_race.bloques import Inicio
 from item_race.catalogo import Catalogo
 from item_race.config import RAIZ
 from item_race.estado import PUESTOS, Partida
@@ -60,7 +61,7 @@ COLUMNAS = {
 
 
 class SinPartidas(Exception):
-    """No hay partidas descargadas de ese parche."""
+    """Faltan las partidas descargadas de un parche, o las tablas que salen de ellas."""
 
 
 class InventariosIncorrectos(Exception):
@@ -82,6 +83,16 @@ def procesar(
         carpeta.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=carpeta, prefix="temporal_") as temporal:
             avisar(_procesar_parche(parche, partidas, crudas, carpeta, Path(temporal)))
+
+
+def abrir(bd: duckdb.DuckDBPyConnection, carpeta: Path) -> list[Inicio]:
+    """Deja las tablas a mano como vistas y devuelve cuándo empezó cada partida."""
+    for tabla in ("features", "completados"):
+        ficheros = sorted((carpeta / tabla).glob("*.parquet"))
+        if not ficheros:
+            raise SinPartidas("Aún no hay tablas. Se crean con «descargar» y «procesar»")
+        bd.read_parquet([str(fichero) for fichero in ficheros]).create_view(tabla)
+    return [Inicio(*fila) for fila in bd.execute("SELECT DISTINCT fecha, partida, parche FROM features").fetchall()]
 
 
 def _procesar_parche(parche: str, partidas: list[tuple[str, int]], crudas: Path, carpeta: Path, temporal: Path) -> str:
