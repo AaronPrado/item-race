@@ -22,7 +22,7 @@ from simulacion import (
 
 from item_race import tablas
 from item_race.estado import ROLES
-from item_race.tablas import COLUMNAS, InventariosIncorrectos, SinPartidas, procesar
+from item_race.tablas import COLUMNAS, InventariosIncorrectos, SinPartidas, abrir, procesar
 
 EVENTOS = [
     compra(400_000, MARTILLO),
@@ -141,3 +141,17 @@ def test_se_salta_las_partidas_sin_los_diez_roles(crudas, carpeta):
 def test_avisa_si_no_hay_partidas_de_ese_parche(crudas, carpeta):
     with pytest.raises(SinPartidas, match=r"16\.24"):
         procesar(["16.24"], crudas, carpeta)
+
+
+def test_se_abren_las_de_todos_los_parches(crudas, carpeta):
+    with duckdb.connect() as bd, pytest.raises(SinPartidas, match="procesar"):
+        abrir(bd, carpeta)
+    descargar(crudas, "EUW1_1", partida(EVENTOS, finales=FINALES), parche="16.23")
+    descargar(crudas, "EUW1_2", partida(EVENTOS, finales=FINALES))
+    procesar(["16.23", "16.24"], crudas, carpeta, avisar=lambda _: None)
+    with duckdb.connect() as bd:
+        assert {(inicio.partida, inicio.parche) for inicio in abrir(bd, carpeta)} == {
+            ("EUW1_1", "16.23"),
+            ("EUW1_2", "16.24"),
+        }
+        assert bd.execute("SELECT count(*) FROM completados").fetchone() == (4,)

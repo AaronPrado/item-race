@@ -8,11 +8,19 @@ from pydantic import ValidationError
 from simulacion import fichero, objeto
 
 from item_race import catalogo, cli
-from item_race.catalogo import cargar, comparar, interpretar
+from item_race.catalogo import cargar, cargar_campeones, comparar, interpretar
 from item_race.parches import ParcheDesconocido
 
 ESPADA = {"1036": objeto("Espada", 350, a=[3031])}
 FILO = {"3031": objeto("Filo", 3500, de=[1036])}
+CAMPEONES = json.dumps(
+    {
+        "data": {
+            "MonkeyKing": {"id": "MonkeyKing", "name": "Wukong"},
+            "Fiddlesticks": {"id": "Fiddlesticks", "name": "Fiddlesticks"},  # el que Riot escribe de dos maneras
+        }
+    }
+).encode()
 
 
 def test_un_objeto_completado():
@@ -73,6 +81,14 @@ def test_que_completados_usan_cada_componente():
     assert resultado.objetos[5000].componentes == ()  # lo que no es de la Grieta no se puede tener
 
 
+def test_sabe_los_nombres_de_todos_los_objetos_del_parche():
+    """También los de otros mapas, como las recompensas de las misiones de rol."""
+    de_otro_mapa = {"4000": objeto("De otro mapa", 100, grieta=False), "324000": objeto("De otro modo", 100)}
+    resultado = interpretar(fichero(ESPADA | de_otro_mapa))
+    assert set(resultado.objetos) == {1036}
+    assert resultado.nombres == {"Espada", "De otro mapa", "De otro modo"}
+
+
 def test_comparar_dos_parches():
     antes = interpretar(fichero(ESPADA | FILO | {"1": objeto("Retirado", 2500, de=[1036])}, "16.24.1"))
     ahora_es_componente = {"3031": objeto("Filo", 3500, de=[1036], a=[2])}
@@ -99,6 +115,7 @@ def ddragon(monkeypatch):
         "cdn/16.24.1/data/en_US/item.json": fichero(ESPADA | FILO),
         "cdn/16.2.1/data/en_US/item.json": fichero(ESPADA, "16.2.1"),
         "cdn/17.1.1/data/en_US/item.json": fichero(ESPADA, "17.1.1"),
+        "cdn/16.24.1/data/en_US/champion.json": CAMPEONES,
     }
 
     def descargar(ruta):
@@ -118,6 +135,13 @@ def test_cada_parche_se_descarga_una_sola_vez(ddragon, tmp_path):
     primero = cargar("16.24", tmp_path)
     assert len(ddragon) == 2
     assert cargar("16.24", tmp_path) == primero
+    assert len(ddragon) == 2
+
+
+def test_los_campeones_se_llaman_como_en_las_partidas(ddragon, tmp_path):
+    esperado = {"Wukong": "MonkeyKing", "Fiddlesticks": "FiddleSticks"}
+    assert cargar_campeones("16.24", tmp_path) == esperado
+    assert cargar_campeones("16.24", tmp_path) == esperado
     assert len(ddragon) == 2
 
 

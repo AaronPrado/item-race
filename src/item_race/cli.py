@@ -9,16 +9,17 @@ import httpx
 
 from item_race.bloques import BloquesSolapados, PartidasInsuficientes
 from item_race.catalogo import Catalogo, cargar, comparar
-from item_race.config import Claves, FaltaClave
+from item_race.config import ClaveEnUso, ClaveRechazada, Claves, FaltaClave
 from item_race.descarga import descargar
 from item_race.parches import ParcheDesconocido
-from item_race.riot import ClaveRechazada, Riot, RiotNoResponde
+from item_race.riot import Riot, RiotNoResponde
 from item_race.tablas import InventariosIncorrectos, SinPartidas, procesar
 
 ERRORES_CON_EXPLICACION = (
     ParcheDesconocido,
     FaltaClave,
     ClaveRechazada,
+    ClaveEnUso,
     RiotNoResponde,
     SinPartidas,
     InventariosIncorrectos,
@@ -51,6 +52,10 @@ def main(argumentos: Sequence[str] | None = None) -> int:
     orden.add_argument("parche", help="por ejemplo, 16.24; se ajusta con los anteriores que haya en las tablas")
     orden.set_defaults(ejecutar=_evaluar)
 
+    orden = ordenes.add_parser("directo", help="sigue las partidas profesionales de hoy y predice el siguiente objeto")
+    orden.add_argument("--prueba", action="store_true", help="con las partidas viejas que GRID repite en bucle")
+    orden.set_defaults(ejecutar=_directo)
+
     opciones = analizador.parse_args(argumentos)
     try:
         opciones.ejecutar(opciones)
@@ -80,6 +85,15 @@ def _evaluar(opciones: argparse.Namespace) -> None:
     from item_race.informe import generar  # aquí, porque scipy tarda un segundo y las demás órdenes no lo usan
 
     generar(opciones.parche)
+
+
+def _directo(opciones: argparse.Namespace) -> None:
+    from item_race.directo import seguir  # aquí, por lo mismo
+    from item_race.grid import DE_PRUEBA, PROFESIONALES, Grid
+
+    grid = Grid(Claves().exigir("grid_api_key"))
+    seguir(grid, DE_PRUEBA if opciones.prueba else PROFESIONALES)
+    print(f"Peticiones a GRID: {grid.peticiones}")
 
 
 def _catalogo(opciones: argparse.Namespace) -> None:

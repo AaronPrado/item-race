@@ -10,8 +10,8 @@ import numpy as np
 
 from item_race import casos, tablas
 from item_race import catalogo as catalogos
-from item_race.baseline import Ajustes, Cuenta, ajustar
-from item_race.bloques import Bloques, Inicio, repartir
+from item_race.baseline import Ajustes, Cuenta, ajustar, contar
+from item_race.bloques import Bloques, repartir
 from item_race.calibracion import Calibracion, calibrar, mejor_potencia
 from item_race.casos import Casos, Recuento, repartir_peso
 from item_race.catalogo import Catalogo
@@ -54,11 +54,11 @@ def evaluar(parche: str, carpeta: Path = tablas.CARPETA) -> Evaluacion:
     """Mide en la segunda mitad del parche. Todo lo que se elige sale de los parches anteriores."""
     parche = numero_de_cliente(parche)
     with duckdb.connect() as bd:
-        bloques = repartir(_abrir(bd, carpeta), parche)
+        bloques = repartir(tablas.abrir(bd, carpeta), parche)
         anterior = bloques.calibracion[0].parche
         catalogo = catalogos.cargar(anterior)
 
-        cuentas = _contar(bd, bloques.ajuste, anterior)
+        cuentas = contar(bd, bloques.ajuste, anterior)
         pruebas = _probar(cuentas, catalogo, casos.cargar(bd, bloques.seleccion, catalogo))
         ajustes = min((prueba for prueba in pruebas if prueba.peso != SIN_PESO), key=lambda prueba: pruebas[prueba])
 
@@ -70,7 +70,7 @@ def evaluar(parche: str, carpeta: Path = tablas.CARPETA) -> Evaluacion:
         nuevos = casos.cargar(bd, bloques.prueba, catalogo)
         anteriores = [*bloques.ajuste, *bloques.seleccion, *bloques.calibracion]
         con, sin = (
-            puntuar(_predecir(_contar(bd, partidas, parche), catalogo, ajustes, nuevos), nuevos)
+            puntuar(_predecir(contar(bd, partidas, parche), catalogo, ajustes, nuevos), nuevos)
             for partidas in (anteriores + bloques.reajuste, anteriores)
         )
 
@@ -96,31 +96,6 @@ def evaluar(parche: str, carpeta: Path = tablas.CARPETA) -> Evaluacion:
         },
         curva=curva(con, nuevos, veces),
     )
-
-
-def _abrir(bd: duckdb.DuckDBPyConnection, carpeta: Path) -> list[Inicio]:
-    """Deja las tablas a mano como vistas y devuelve cuándo empezó cada partida."""
-    for tabla in ("features", "completados"):
-        ficheros = sorted((carpeta / tabla).glob("*.parquet"))
-        if not ficheros:
-            return []
-        bd.read_parquet([str(fichero) for fichero in ficheros]).create_view(tabla)
-    return [Inicio(*fila) for fila in bd.execute("SELECT DISTINCT fecha, partida, parche FROM features").fetchall()]
-
-
-def _contar(bd: duckdb.DuckDBPyConnection, partidas: Sequence[Inicio], actual: str) -> list[Cuenta]:
-    filas = bd.execute(
-        """WITH ordenados AS (
-            SELECT
-                campeon, rol, objeto, parche,
-                row_number() OVER (PARTITION BY partida, lado, rol ORDER BY ms, objeto) - 1 AS anteriores
-            FROM completados
-            WHERE partida IN (SELECT unnest($2))
-        )
-        SELECT campeon, rol, anteriores, objeto, parche = $1, count(*) FROM ordenados GROUP BY ALL ORDER BY ALL""",
-        [actual, [inicio.partida for inicio in partidas]],
-    ).fetchall()
-    return [Cuenta(*fila) for fila in filas]
 
 
 def _probar(cuentas: Sequence[Cuenta], catalogo: Catalogo, seleccion: Casos) -> dict[Ajustes, float]:

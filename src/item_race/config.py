@@ -13,6 +13,14 @@ class FaltaClave(Exception):
     """La clave no está ni en el entorno ni en `.env`."""
 
 
+class ClaveRechazada(Exception):
+    """La API no admite la clave."""
+
+
+class ClaveEnUso(Exception):
+    """Otro proceso pide datos con la misma clave, y entre los dos pasarían de sus límites."""
+
+
 class Claves(BaseSettings):
     """Se leen del entorno o de `.env`. Son opcionales: cada parte exige solo la que usa."""
 

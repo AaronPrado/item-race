@@ -7,6 +7,7 @@ from datetime import datetime
 import httpx
 from pydantic import BaseModel, SecretStr, TypeAdapter
 
+from item_race.config import ClaveRechazada
 from item_race.limitador import Limitador
 
 # 20 por segundo y 100 cada 2 minutos en cada servidor, con margen por el retraso de la red.
@@ -14,10 +15,6 @@ LIMITES = ((20, 1.2), (100, 121.0))
 CLASIFICATORIA_INDIVIDUAL = 420
 INTENTOS = 12  # con las esperas de _pausa, aguanta un corte de unos 20 minutos
 IDS_POR_PETICION = 100
-
-
-class ClaveRechazada(Exception):
-    """Riot no admite la clave."""
 
 
 class RiotNoResponde(Exception):

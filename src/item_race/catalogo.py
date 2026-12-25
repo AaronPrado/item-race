@@ -1,6 +1,6 @@
-"""Catálogo de objetos de cada parche, a partir de los datos públicos de Data Dragon."""
+"""Catálogo de objetos y campeones de cada parche, a partir de los datos públicos de Data Dragon."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from operator import attrgetter
 from pathlib import Path
@@ -16,6 +16,7 @@ DDRAGON = "https://ddragon.leagueoflegends.com"
 CARPETA = RAIZ / "data" / "raw" / "ddragon"
 GRIETA = "11"
 PRECIO_MINIMO = 2000
+EN_PARTIDAS = {"Fiddlesticks": "FiddleSticks"}  # el único que las partidas de Riot escriben de otra manera
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class Catalogo:
     completados: dict[int, Objeto]
     usos: dict[int, frozenset[int]]  # de cada componente, los completados en los que entra, aunque no sea directamente
     transformaciones: dict[int, int]  # del objeto transformado al que se compró: de Muramana a Manamune
+    nombres: frozenset[str]  # de todos los objetos del parche, también los que no son de la Grieta
 
     def cuenta(self, objeto: int) -> bool:
         """Si es un objeto completado o un componente de alguno."""
@@ -89,16 +91,39 @@ class _Fichero(BaseModel):
     data: dict[int, _ObjetoDeRiot]
 
 
+class _CampeonDeRiot(BaseModel):
+    id: str
+    name: str
+
+
+class _FicheroDeCampeones(BaseModel):
+    data: dict[str, _CampeonDeRiot]
+
+
 def cargar(parche: str, carpeta: Path = CARPETA) -> Catalogo:
-    """Catálogo de un parche. La primera vez descarga el fichero de Riot y lo guarda tal cual."""
+    return _cargar("item", interpretar, parche, carpeta)
+
+
+def cargar_campeones(parche: str, carpeta: Path = CARPETA) -> dict[str, str]:
+    """De cómo se llama cada campeón a cómo lo escriben las partidas de Riot: de Wukong a MonkeyKing."""
+    return _cargar("champion", interpretar_campeones, parche, carpeta)
+
+
+def _cargar[T](nombre: str, interpretar: Callable[[bytes], T], parche: str, carpeta: Path) -> T:
+    """Lo que dice un fichero de Riot en un parche. La primera vez lo descarga y lo guarda tal cual."""
     numero = numero_de_cliente(parche)
-    if guardado := next(carpeta.glob(f"item_{numero}.*.json.gz"), None):
+    if guardado := next(carpeta.glob(f"{nombre}_{numero}.*.json.gz"), None):
         return interpretar(crudos.leer(guardado))
     version = _version_publicada(numero)
-    contenido = _descargar(f"cdn/{version}/data/en_US/item.json")
-    catalogo = interpretar(contenido)  # antes de guardar, para no conservar un fichero ilegible
-    crudos.guardar(carpeta / f"item_{version}.json.gz", contenido)
-    return catalogo
+    contenido = _descargar(f"cdn/{version}/data/en_US/{nombre}.json")
+    interpretado = interpretar(contenido)  # antes de guardar, para no conservar un fichero ilegible
+    crudos.guardar(carpeta / f"{nombre}_{version}.json.gz", contenido)
+    return interpretado
+
+
+def interpretar_campeones(contenido: bytes) -> dict[str, str]:
+    campeones = _FicheroDeCampeones.model_validate_json(contenido).data.values()
+    return {campeon.name: EN_PARTIDAS.get(campeon.id, campeon.id) for campeon in campeones}
 
 
 def interpretar(contenido: bytes) -> Catalogo:
@@ -132,7 +157,8 @@ def interpretar(contenido: bytes) -> Catalogo:
         and (o.componentes, o.mejoras) == (grieta[original].componentes, grieta[original].mejoras)
     }
     transformados = {i: o.viene_de for i, o in grieta.items() if o.viene_de is not None and o.viene_de in completados}
-    return Catalogo(fichero.version, objetos, completados, usos, transformados | usados)
+    nombres = frozenset(o.name for o in fichero.data.values())
+    return Catalogo(fichero.version, objetos, completados, usos, transformados | usados, nombres)
 
 
 def _componentes(objeto: int, objetos: dict[int, Objeto]) -> frozenset[int]:
