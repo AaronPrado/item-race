@@ -16,6 +16,15 @@ DDRAGON = "https://ddragon.leagueoflegends.com"
 CARPETA = RAIZ / "data" / "raw" / "ddragon"
 GRIETA = "11"
 PRECIO_MINIMO = 2000
+ATRIBUTOS = {  # cómo los llama Riot y cómo se llaman aquí
+    "FlatPhysicalDamageMod": "daño físico",
+    "FlatMagicDamageMod": "poder de habilidad",
+    "FlatArmorMod": "armadura",
+    "FlatSpellBlockMod": "resistencia mágica",
+    "FlatHPPoolMod": "vida",
+    "FlatCritChanceMod": "crítico",
+    "PercentAttackSpeedMod": "velocidad de ataque",
+}
 EN_PARTIDAS = {"Fiddlesticks": "FiddleSticks"}  # el único que las partidas de Riot escriben de otra manera
 
 
@@ -25,6 +34,8 @@ class Objeto:
     nombre: str
     precio: int
     componentes: tuple[int, ...]
+    etiquetas: tuple[str, ...] = ()  # para qué sirve, según Riot
+    atributos: tuple[float, ...] = (0.0,) * len(ATRIBUTOS)  # cuánto da de cada uno, en el orden de ATRIBUTOS
 
 
 @dataclass(frozen=True)
@@ -81,6 +92,7 @@ class _ObjetoDeRiot(BaseModel):
     gold: _Oro
     maps: dict[str, bool]
     tags: list[str]
+    stats: dict[str, float] = {}
     componentes: list[int] = Field(default=[], alias="from")
     mejoras: list[int] = Field(default=[], alias="into")
     viene_de: int | None = Field(default=None, alias="specialRecipe")
@@ -133,7 +145,15 @@ def interpretar(contenido: bytes) -> Catalogo:
     grieta = {i: o for i, o in fichero.data.items() if i < 100_000 and o.maps.get(GRIETA)}
     se_compran = {i for i, o in grieta.items() if o.gold.purchasable}
     objetos = {
-        i: Objeto(i, o.name, o.gold.total, tuple(c for c in o.componentes if c in grieta)) for i, o in grieta.items()
+        i: Objeto(
+            i,
+            o.name,
+            o.gold.total,
+            tuple(c for c in o.componentes if c in grieta),
+            tuple(o.tags),
+            tuple(o.stats.get(atributo, 0.0) for atributo in ATRIBUTOS),
+        )
+        for i, o in grieta.items()
     }
     completados = {
         i: objetos[i]

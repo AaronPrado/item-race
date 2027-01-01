@@ -7,9 +7,9 @@ from typing import NamedTuple, cast
 import duckdb
 import numpy as np
 
-from item_race.baseline import Quien
 from item_race.bloques import Inicio
 from item_race.catalogo import Catalogo
+from item_race.situaciones import PROPIAS, Situaciones
 
 
 class Recuento(NamedTuple):
@@ -21,21 +21,20 @@ class Recuento(NamedTuple):
 
 
 @dataclass(frozen=True)
-class Casos:
-    """Una fila por jugador e instante. Las matrices tienen una columna por objeto, por orden de identificador."""
+class Casos(Situaciones):
+    """Las situaciones de un bloque, con lo que hizo falta saber después para medirlas."""
 
     recuento: Recuento
     precios: np.ndarray  # de cada objeto
     partida: np.ndarray  # número de su partida, por fecha
+    nombres: np.ndarray  # el identificador de cada partida, por su número
+    parches: np.ndarray  # el parche de cada partida, por su número
     compra: np.ndarray  # número de la compra que hay que predecir, que suele abarcar varias filas
     primera: np.ndarray  # si es la primera fila de esa compra
     ultima: np.ndarray
     situacion: np.ndarray  # número que comparten las filas con igual campeón, rol, inventario y objeto real
-    quienes: list[Quien]
     rol: np.ndarray
     oro: np.ndarray  # sin gastar
-    tiene: np.ndarray  # matriz: si ya lo tiene
-    avance: np.ndarray  # matriz: el oro que ya lleva puesto en componentes
     real: np.ndarray  # columna del objeto que completó
 
     @property
@@ -48,12 +47,18 @@ def repartir_peso(compra: np.ndarray) -> np.ndarray:
     return 1 / np.bincount(compra)[compra]
 
 
-def cargar(bd: duckdb.DuckDBPyConnection, bloque: Iterable[Inicio], catalogo: Catalogo) -> Casos:
+def cargar(
+    bd: duckdb.DuckDBPyConnection, bloque: Iterable[Inicio], catalogo: Catalogo, por_compra: int | None = None
+) -> Casos:
     """Las filas de un bloque, a partir de la vista `features`.
 
     No entran las que no tienen respuesta ni aquellas en las que ya tiene el objeto. Estas últimas son casi todas
     de alguien que acaba de comprarlo y, segundos después, lo anula y lo repite: no queda nada que predecir.
+
+    Para entrenar basta con unas pocas filas de cada compra, elegidas al azar: las demás casi se repiten. Tampoco
+    entran entonces los objetos que ya no están en el catálogo, que es el del parche que se predice.
     """
+    objetos = sorted(catalogo.completados)
     partidas = [inicio.partida for inicio in bloque]
     recuento = Recuento(
         *bd.execute(
@@ -63,30 +68,42 @@ def cargar(bd: duckdb.DuckDBPyConnection, bloque: Iterable[Inicio], catalogo: Ca
         ).fetchall()[0]
     )
     bd.execute(
-        """CREATE OR REPLACE TEMP TABLE filas AS
-        SELECT
+        f"""CREATE OR REPLACE TEMP TABLE filas AS
+        SELECT * REPLACE (row_number() OVER (ORDER BY fila) - 1 AS fila) FROM (SELECT
             row_number() OVER (ORDER BY fecha, partida, lado, rol, ms) - 1 AS fila,
             dense_rank() OVER (ORDER BY fecha, partida) - 1 AS orden,
             dense_rank() OVER (ORDER BY fecha, partida, lado, rol, siguiente_ms) - 1 AS compra,
             ms = min(ms) OVER una AS primera,
             ms = max(ms) OVER una AS ultima,
             dense_rank() OVER (ORDER BY campeon, rol, objetos, avance, siguiente) - 1 AS situacion,
-            campeon, rol, oro, objetos, avance, siguiente
+            partida, parche, campeon, rol, objetos, avance, rivales, siguiente, {", ".join(PROPIAS)}
         FROM features
-        WHERE partida IN (SELECT unnest($1)) AND siguiente IS NOT NULL AND NOT list_contains(objetos, siguiente)
-        WINDOW una AS (PARTITION BY partida, lado, rol, siguiente_ms)""",
-        [partidas],
+        WHERE partida IN (SELECT unnest($1)) AND list_contains($2, siguiente) AND NOT list_contains(objetos, siguiente)
+        WINDOW una AS (PARTITION BY partida, lado, rol, siguiente_ms)
+        QUALIFY $3 IS NULL OR row_number() OVER (
+            PARTITION BY partida, lado, rol, siguiente_ms ORDER BY hash(partida, lado, rol, ms)
+        ) <= $3)""",
+        [partidas, objetos, por_compra],
     )
     fila = cast(
         dict[str, np.ndarray],  # DuckDB declara que alguna columna puede ser de pandas, y estas no lo son
-        bd.execute("SELECT * EXCLUDE (objetos, avance) FROM filas ORDER BY fila").fetchnumpy(),
+        bd.execute(
+            "SELECT * EXCLUDE (objetos, avance, rivales, partida, parche) FROM filas ORDER BY fila"
+        ).fetchnumpy(),
     )
-    tienen = bd.execute("SELECT fila, unnest(objetos) AS objeto FROM filas").fetchnumpy()
-    avances = bd.execute(
-        "SELECT fila, unnest(map_keys(avance)) AS objeto, unnest(map_values(avance)) AS oro FROM filas"
+    tienen = bd.execute(
+        """SELECT * FROM (SELECT fila, unnest(objetos) AS objeto FROM filas) WHERE list_contains($1, objeto)""",
+        [objetos],
     ).fetchnumpy()
+    avances = bd.execute(
+        """SELECT * FROM (
+            SELECT fila, unnest(map_keys(avance)) AS objeto, unnest(map_values(avance)) AS oro FROM filas
+        ) WHERE list_contains($1, objeto)""",
+        [objetos],
+    ).fetchnumpy()
+    nombres = bd.execute("SELECT DISTINCT orden, partida, parche FROM filas ORDER BY orden").fetchnumpy()
+    rivales = bd.execute("SELECT unnest(rivales) AS campeon FROM filas ORDER BY fila").fetchnumpy()["campeon"]
 
-    objetos = sorted(catalogo.completados)
     tiene = np.zeros((len(fila["orden"]), len(objetos)), bool)
     tiene[tienen["fila"], np.searchsorted(objetos, tienen["objeto"])] = True
     avance = np.zeros(tiene.shape, np.float32)
@@ -95,6 +112,8 @@ def cargar(bd: duckdb.DuckDBPyConnection, bloque: Iterable[Inicio], catalogo: Ca
         recuento=recuento,
         precios=np.array([catalogo.completados[objeto].precio for objeto in objetos], np.float32),
         partida=fila["orden"],
+        nombres=np.asarray(nombres["partida"]),
+        parches=np.asarray(nombres["parche"]),
         compra=fila["compra"],
         primera=fila["primera"],
         ultima=fila["ultima"],
@@ -104,5 +123,7 @@ def cargar(bd: duckdb.DuckDBPyConnection, bloque: Iterable[Inicio], catalogo: Ca
         oro=fila["oro"],
         tiene=tiene,
         avance=avance,
+        propias=np.stack([fila[propia] for propia in PROPIAS], axis=1).astype(np.float32),
+        rivales=np.asarray(rivales).reshape(len(tiene), -1),
         real=np.searchsorted(objetos, fila["siguiente"]),
     )

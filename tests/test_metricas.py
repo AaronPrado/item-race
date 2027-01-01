@@ -19,6 +19,8 @@ def casos(partida, compra, real, *, oro=0, avance=None, precios=(3000, 2500, 280
         recuento=Recuento(filas, 0, 0),
         precios=np.array(precios),
         partida=np.array(partida),
+        nombres=np.array([f"EUW1_{n}" for n in range(max(partida) + 1)]),
+        parches=np.array(["16.24"] * (max(partida) + 1)),
         compra=np.array(compra),
         primera=np.ones(filas, bool),
         ultima=np.ones(filas, bool),
@@ -28,6 +30,8 @@ def casos(partida, compra, real, *, oro=0, avance=None, precios=(3000, 2500, 280
         oro=np.broadcast_to(oro, filas),
         tiene=np.zeros((filas, len(precios)), bool),
         avance=np.zeros((filas, len(precios))) if avance is None else np.array(avance),
+        propias=np.zeros((filas, 3)),
+        rivales=np.array([["Berta"] * 5] * filas),
         real=np.array(real),
     )
 

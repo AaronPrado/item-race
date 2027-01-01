@@ -35,8 +35,9 @@ Los tres objetos que es más probable que cada campeón complete a continuación
 Ese oro es un cálculo: no dice cuál de los dos rivales completará antes el suyo.
 """
 NOTAS = """
-- **Probabilidad:** de que sea el siguiente que complete. Sale de la frecuencia con que ese campeón lo completa en
-  clasificatorias y de los componentes que ya tiene. En partidas profesionales no se ha medido cuánto acierta.
+- **Probabilidad:** de que sea el siguiente que complete. La da un modelo entrenado con clasificatorias, que tiene en
+  cuenta lo que ese campeón suele completar en su rol, lo que ya ha comprado, lo que cuesta cada objeto y los cinco
+  campeones rivales. En partidas profesionales no se ha medido cuánto acierta.
 - **Oro que falta:** el precio del objeto, menos los componentes que ya tiene y el oro que lleva sin gastar. Con 0 ya
   puede comprarlo.
 - **Retraso:** el tiempo que ha pasado desde lo que se ve. GRID da las partidas unos cinco minutos después de que
@@ -44,8 +45,9 @@ NOTAS = """
 """
 SIMULADA = f"""
 **Partida simulada, sin datos de GRID.** Salvo los objetos y sus precios, todo es inventado, también las
-probabilidades. La franja de GRID está porque es obligatoria con las partidas de verdad. Entre los minutos
-{partida_simulada.CORTE.start // 60} y {partida_simulada.CORTE.stop // 60} no llegan datos, para que se vea el aviso.
+probabilidades, que no salen del modelo. La franja de GRID está porque es obligatoria con las partidas de verdad.
+Entre los minutos {partida_simulada.CORTE.start // 60} y {partida_simulada.CORTE.stop // 60} no llegan datos, para que
+se vea el aviso.
 """
 
 # Textos obligatorios. Los de GRID van junto a sus datos y con su logo, que es de GRID y no se puede retocar.

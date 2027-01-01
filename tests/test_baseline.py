@@ -2,12 +2,15 @@
 
 from dataclasses import replace
 
+import duckdb
 import numpy as np
 import pytest
 from simulacion import CATALOGO, CUCHILLA, FILO, MANAMUNE, RELOJ, crear_tablas, fichero, objeto
 
-from item_race.baseline import ELEGIDOS, SUELO, Ajustes, Cuenta, ajustar, elevar, entrenar
+from item_race.baseline import SUELO, Ajustes, Cuenta, ajustar, contar, elevar
 from item_race.catalogo import interpretar
+from item_race.situaciones import Situaciones
+from item_race.tablas import abrir
 
 OBJETOS = sorted(CATALOGO.completados)  # Manamune, Filo, Cuchilla y Reloj
 SIN_MEZCLA = Ajustes(peso=1, mezcla=1e-9, minimo=0.01)
@@ -17,9 +20,13 @@ def predecir(cuentas, *, ajustes=SIN_MEZCLA, quien=("Ana", "TOP"), tiene=(), ava
     """La probabilidad que da a cada objeto en una sola situación."""
     objetos = sorted(catalogo.completados)
     probabilidades = ajustar(cuentas, catalogo, ajustes).probabilidades(
-        [quien],
-        np.array([[objeto in tiene for objeto in objetos]]),
-        np.array([[(avance or {}).get(objeto, 0) for objeto in objetos]], np.float32),
+        Situaciones(
+            quienes=[quien],
+            tiene=np.array([[objeto in tiene for objeto in objetos]]),
+            avance=np.array([[(avance or {}).get(objeto, 0) for objeto in objetos]], np.float32),
+            propias=np.zeros((1, 3)),  # ni esto ni los rivales le sirven al baseline
+            rivales=np.array([["Berta"] * 5]),
+        )
     )
     return dict(zip(objetos, probabilidades[0].tolist(), strict=True))
 
@@ -115,7 +122,7 @@ def test_elevar_da_confianza_sin_cambiar_el_orden():
     assert elevar(antes, 1)[0] == pytest.approx(antes[0])
 
 
-def test_se_entrena_con_todas_las_partidas_y_mas_con_las_del_parche(tmp_path):
+def test_cuenta_los_objetos_de_cada_partida_y_distingue_los_del_parche(tmp_path):
     ana = ("Ana", "TOP")
     crear_tablas(
         tmp_path,
@@ -126,14 +133,11 @@ def test_se_entrena_con_todas_las_partidas_y_mas_con_las_del_parche(tmp_path):
             ("16.24", "EUW1_3", *ana, 1_500_000, CUCHILLA),  # el segundo de esa partida
         ],
     )
-    entrenado = entrenar("16.24", CATALOGO, tmp_path)
-    assert (entrenado.partidas, entrenado.del_parche) == (3, 1)
-    cuentas = [
-        *de_ana({FILO: 2}),
-        *de_ana({RELOJ: 1}, actual=True),
-        *de_ana({CUCHILLA: 1}, actual=True, anteriores=1),
-    ]
-    esperado = ajustar(cuentas, CATALOGO, ELEGIDOS)
-    assert np.array_equal(entrenado.baseline.por_campeon[ana], esperado.por_campeon[ana])
-    assert np.array_equal(entrenado.baseline.por_rol["TOP"], esperado.por_rol["TOP"])
-    assert entrenar("27.01", CATALOGO, tmp_path)[1:] == (3, 0)  # con uno sin partidas valen las anteriores
+    with duckdb.connect() as bd:
+        partidas = abrir(bd, tmp_path)
+        cuentas = contar(bd, partidas, "16.24")
+        sin_la_ultima = contar(bd, sorted(partidas)[:2], "16.24")
+    assert sorted(cuentas) == sorted(
+        [*de_ana({FILO: 2}), *de_ana({RELOJ: 1}, actual=True), *de_ana({CUCHILLA: 1}, actual=True, anteriores=1)]
+    )
+    assert sin_la_ultima == de_ana({FILO: 2})

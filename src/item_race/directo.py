@@ -10,13 +10,11 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import duckdb
 import httpx
 from pydantic import ValidationError
 
 from item_race import catalogo as catalogos
-from item_race import crudos, roles, snapshots, tablas
-from item_race.baseline import Entrenado, entrenar
+from item_race import crudos, modelo, roles, snapshots
 from item_race.catalogo import Catalogo
 from item_race.config import RAIZ, ClaveEnUso, ClaveRechazada
 from item_race.grid import TURNO, Grid, GridNoResponde
@@ -47,7 +45,9 @@ class _Modelo:
 
     catalogo: Catalogo
     campeones: dict[str, str]
-    entrenado: Entrenado
+    modelo: modelo.Modelo
+    ficha: modelo.Ficha
+    del_parche: int  # con cuántas partidas de este parche se ha entrenado
 
 
 @dataclass
@@ -75,14 +75,13 @@ def seguir(
     *,
     crudas: Path = CRUDAS,
     carpeta: Path = CARPETA,
-    origen: Path = tablas.CARPETA,
+    origen: Path = modelo.CARPETA,
     avisar: Callable[[str], None] = _imprimir,
     ahora: Callable[[], datetime] = lambda: datetime.now(UTC),
     dormir: Callable[[float], None] = time.sleep,
 ) -> None:
     """Sigue las series del día hasta que acaban todas. Si se corta, al repetirlo continúa donde estaba."""
-    with duckdb.connect() as bd:
-        tablas.abrir(bd, origen)  # si no hay, mejor saberlo ya que cuando empiece la partida
+    modelo.cargar(origen)  # si no hay ninguno, mejor saberlo ya que cuando empiece la partida
     with _en_exclusiva(carpeta), closing(Marcador(carpeta / RUTA.name)) as marcador:
         _Recolector(grid, tipo, crudas, origen, marcador, avisar, ahora, dormir).seguir()
 
@@ -233,16 +232,16 @@ class _Recolector:
         if not serie.roles:
             self._preparar(serie, vista)
         partida = serie.vistas[-1]
-        modelo = self._modelo(partida.parche)
-        sin_nombre = snapshots.desconocidos(partida, modelo.catalogo, modelo.campeones)
+        preparado = self._modelo(partida.parche)
+        sin_nombre = snapshots.desconocidos(partida, preparado.catalogo, preparado.campeones)
         if sin_nombre > serie.sin_nombre:
             self._avisar(f"{serie.nombre}: no están en Data Dragon {sin_nombre} de sus objetos y campeones")
             serie.sin_nombre = sin_nombre
-        estado = snapshots.interpretar(serie.vistas, serie.roles, modelo.catalogo, modelo.campeones)
-        nombres = {clave: nombre for nombre, clave in modelo.campeones.items()}
+        estado = snapshots.interpretar(serie.vistas, serie.roles, preparado.catalogo, preparado.campeones)
+        nombres = {clave: nombre for nombre, clave in preparado.campeones.items()}
         predicciones = [
             replace(prediccion, campeon=nombres.get(prediccion.campeon, prediccion.campeon))
-            for prediccion in predecir(estado, modelo.catalogo, modelo.entrenado.baseline)
+            for prediccion in predecir(estado, preparado.catalogo, preparado.modelo)
         ]
         equipos = {equipo.color: equipo.nombre for equipo in partida.equipos}
         marca = Marca(partida.numero, equipos["blue"], equipos["red"], partida.segundos, vista.generada, llegada)
@@ -254,11 +253,11 @@ class _Recolector:
             raise SinPreparar(serie.problema)
         serie.reintento = self._ahora() + REINTENTO
         partida = serie.vistas[-1]
-        modelo = self._modelo(partida.parche)
+        preparado = self._modelo(partida.parche)
         serie.roles = self._averiguar_roles(serie, vista)
         self._avisar(
-            f"{serie.nombre}: en juego la partida {partida.numero}. Baseline ajustado con "
-            f"{modelo.entrenado.partidas} clasificatorias, {modelo.entrenado.del_parche} de su parche"
+            f"{serie.nombre}: en juego la partida {partida.numero}. Modelo entrenado con "
+            f"{preparado.ficha.total} clasificatorias, {preparado.del_parche} de su parche"
         )
 
     def _modelo(self, parche: str) -> _Modelo:
@@ -266,7 +265,9 @@ class _Recolector:
         if parche not in self._modelos:
             catalogo = catalogos.cargar(parche)
             campeones = catalogos.cargar_campeones(parche)
-            self._modelos[parche] = _Modelo(catalogo, campeones, entrenar(parche, catalogo, self._origen))
+            entrenado, ficha = modelo.cargar(self._origen, parche)
+            del_parche = ficha.partidas.get(parche, 0)
+            self._modelos[parche] = _Modelo(catalogo, campeones, entrenado.para(catalogo), ficha, del_parche)
         return self._modelos[parche]
 
     def _averiguar_roles(self, serie: _Serie, vista: SerieVista) -> dict[str, str]:

@@ -6,8 +6,9 @@ from collections import Counter
 from contextlib import closing
 
 import duckdb
+import pytest
 
-from item_race import crudos, descarga
+from item_race import crudos, descarga, modelo, tablas
 from item_race.catalogo import interpretar
 from item_race.estado import ROLES
 from item_race.timeline import Descargada
@@ -278,7 +279,7 @@ def en_un_minuto(horas):
 
 
 def crear_tablas(carpeta, completados):
-    """Lo justo de las tablas para ajustar el baseline. Cada fila: parche, partida, campeón, rol, ms y objeto."""
+    """Lo justo de las tablas para contar lo que se completa. Cada fila: parche, partida, campeón, rol, ms y objeto."""
     with duckdb.connect() as bd:
         bd.execute(
             """CREATE TABLE completados (
@@ -294,3 +295,28 @@ def crear_tablas(carpeta, completados):
             for (parche,) in bd.execute("SELECT DISTINCT parche FROM completados").fetchall():
                 filas = bd.sql(f"SELECT * FROM completados WHERE parche = '{parche}'")
                 filas.write_parquet(str(carpeta / tabla / f"{parche}.parquet"))
+
+
+ARBOLES_DE_PRUEBA = {"learning_rate": 0.3, "max_leaf_nodes": 8, "min_samples_leaf": 5, "l2_regularization": 1.0}
+
+
+def procesar_partidas(carpeta, partidas):
+    """Las tablas de esas partidas, dadas como parche y datos, una por hora."""
+    for n, (parche, datos) in enumerate(partidas):
+        inicio = 1_793_620_800_000 + n * 60 * MINUTO
+        descargar(carpeta / "crudas", f"EUW1_{n:03}", datos, parche=parche, inicio=inicio)
+    with pytest.MonkeyPatch.context() as cambios:
+        cambios.setattr(tablas.catalogos, "cargar", lambda parche: CATALOGO)
+        cambios.setattr(tablas, "INVENTARIOS_CORRECTOS", 0)  # aquí no se comprueba la reconstrucción
+        parches = list(dict.fromkeys(parche for parche, _ in partidas))
+        tablas.procesar(parches, carpeta / "crudas", carpeta / "tablas", avisar=lambda _: None)
+    return carpeta / "tablas"
+
+
+def guardar_modelo(carpeta, origen, parche="16.24", arboles=40):
+    """Un modelo entrenado en un momento con esas tablas."""
+    with pytest.MonkeyPatch.context() as cambios:
+        cambios.setattr(modelo.catalogos, "cargar", lambda parche: CATALOGO)
+        cambios.setattr(modelo, "ARBOLES", ARBOLES_DE_PRUEBA)
+        cambios.setattr(modelo, "ELEGIDOS", modelo.Ajustes(peso=2, arboles=arboles))
+        return modelo.guardar(parche, origen, carpeta)

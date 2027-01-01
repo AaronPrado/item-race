@@ -5,6 +5,7 @@ import json
 import re
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from itertools import repeat
 
@@ -20,24 +21,24 @@ from simulacion import (
     MANAMUNE,
     MANDOBLE,
     RELOJ,
-    ROL_DE,
     SIN_ESTADO,
     acabada,
     anulacion,
     compra,
-    crear_tablas,
     en_grid,
     en_un_minuto,
     foto,
+    guardar_modelo,
+    partida,
+    procesar_partidas,
     respuesta,
     sin_empezar,
     venta,
 )
 
 from item_race import crudos, directo, features, prediccion
-from item_race.config import ClaveEnUso, ClaveRechazada
+from item_race.config import ClaveEnUso, ClaveRechazada, SinModelo
 from item_race.grid import DE_PRUEBA, ESTADO, Grid
-from item_race.tablas import SinPartidas
 
 EMPIEZA = datetime(2027, 1, 15, 17, tzinfo=UTC)
 SERIE, OTRA = "2800001", "2800002"
@@ -61,9 +62,9 @@ class Emision:
     Cada vez que le preguntan por una serie contesta lo siguiente de su guion. Cuando se acaba, corta el recolector.
     """
 
-    def __init__(self, carpeta, tablas, guiones):
+    def __init__(self, carpeta, modelos, guiones):
         self.carpeta = carpeta
-        self.tablas = tablas
+        self.modelos = modelos
         self.guiones = {serie: iter(guion) for serie, guion in zip((SERIE, OTRA), guiones, strict=False)}
         self.programadas = dict.fromkeys(self.guiones, EMPIEZA)
         self.busquedas = []  # lo que contesta a las primeras; después, las programadas
@@ -139,7 +140,7 @@ class Emision:
                 DE_PRUEBA,
                 crudas=self.carpeta / "crudas",
                 carpeta=self.carpeta / "directo",
-                origen=self.tablas,
+                origen=self.modelos,
                 avisar=lambda aviso: self.avisos.append(aviso.split("  ", 1)[1]),  # sin la hora
                 ahora=self.ahora,
                 dormir=self.dormir,
@@ -163,29 +164,26 @@ class Emision:
 
 
 @pytest.fixture(scope="module")
-def tablas(tmp_path_factory):
-    """Cinco clasificatorias, dos de ellas de la 16.24, en las que todos completan el Filo."""
-    carpeta = tmp_path_factory.mktemp("tablas")
-    partidas = [("16.23", 1), ("16.23", 2), ("16.23", 3), ("16.24", 4), ("16.24", 5)]
-    crear_tablas(
-        carpeta,
-        [
-            (parche, f"EUW1_{n}", CAMPEONES[f"El Campeón {j}"], ROL_DE[f"j{j}"], 600_000, FILO)
-            for parche, n in partidas
-            for j in range(1, 11)
-        ],
-    )
-    return carpeta
+def modelos(tmp_path_factory):
+    """Entrenado con cinco clasificatorias, dos de ellas de la 16.24, en las que todos completan primero el Filo."""
+    carpeta = tmp_path_factory.mktemp("modelos")
+    suyos = [(300_000, MANDOBLE), (600_000, FILO)]
+    eventos = [compra(ms + jugador, objeto, jugador) for jugador in range(1, 11) for ms, objeto in suyos]
+    otros = [compra(900_000, objeto, jugador) for jugador, objeto in enumerate((MANAMUNE, CUCHILLA, RELOJ), start=1)]
+    parches = ["16.23"] * 3 + ["16.24"] * 2
+    origen = procesar_partidas(carpeta, [(parche, partida([*eventos, *otros])) for parche in parches])
+    guardar_modelo(carpeta / "modelos", origen)
+    return carpeta / "modelos"
 
 
 @pytest.fixture
-def emitir(tmp_path, tablas, monkeypatch):
+def emitir(tmp_path, modelos, monkeypatch):
     monkeypatch.setattr(directo.catalogos, "cargar", lambda parche: CATALOGO)
     monkeypatch.setattr(directo.catalogos, "cargar_campeones", lambda parche: CAMPEONES)
     emisiones = []
 
     def crear(*guiones):
-        emisiones.append(emision := Emision(tmp_path / str(len(emisiones)), tablas, guiones))
+        emisiones.append(emision := Emision(tmp_path / str(len(emisiones)), modelos, guiones))
         return emision
 
     yield crear
@@ -197,7 +195,7 @@ def respuestas(fotos):
 
 
 FINAL = respuesta(foto(terminada=True), terminada=True)
-EN_JUEGO = "Serie 1: en juego la partida 1. Baseline ajustado con 5 clasificatorias, 2 de su parche"
+EN_JUEGO = "Serie 1: en juego la partida 1. Modelo entrenado con 5 clasificatorias, 2 de su parche"
 
 
 def test_sigue_una_serie_hasta_el_final(emitir):
@@ -228,6 +226,16 @@ def test_publica_lo_que_predice_de_cada_campeon(emitir):
     campeon, objeto, probabilidad, oro_restante = predicciones["B", "BOTTOM", 1]
     assert (campeon, objeto, oro_restante) == ("El Campeón 9", "Filo", 3500 - 1300 - 900)
     assert probabilidad > 0.99
+
+
+def test_si_el_parche_estrena_un_objeto_tambien_lo_puede_predecir(emitir, monkeypatch):
+    """El modelo se ha entrenado con otro catálogo, y nadie ha completado nunca el nuevo."""
+    nuevo = replace(CATALOGO.completados[RELOJ], id=9001, nombre="Nuevo")
+    estrenado = replace(CATALOGO, completados={RELOJ: CATALOGO.completados[RELOJ], nuevo.id: nuevo})
+    monkeypatch.setattr(directo.catalogos, "cargar", lambda parche: estrenado)
+    emision = emitir(respuestas([foto()]))
+    assert not emision.seguir()
+    assert {fila[1] for fila in emision.publicado()[1].values()} == {"Nuevo", "Reloj"}
 
 
 def test_al_acabar_una_partida_deja_de_ensenarla(emitir):
@@ -435,10 +443,10 @@ def test_no_puede_haber_dos_a_la_vez(emitir):
     assert emision.seguir()
 
 
-def test_sin_tablas_no_llega_a_empezar(emitir, tmp_path):
+def test_sin_modelo_no_llega_a_empezar(emitir, tmp_path):
     emision = emitir([FINAL])
-    emision.tablas = tmp_path / "vacia"
-    with pytest.raises(SinPartidas, match="procesar"):
+    emision.modelos = tmp_path / "vacia"
+    with pytest.raises(SinModelo, match="entrenar"):
         emision.seguir()
     assert emision.centrales == []
 

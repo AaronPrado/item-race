@@ -3,8 +3,9 @@
 import numpy as np
 import pytest
 
-from item_race.informe import DECIMAL, ENTERO, PORCENTAJE
-from item_race.metricas import Medida
+from item_race.evaluacion import Grupo, Pareja
+from item_race.informe import DECIMAL, ENTERO, PORCENTAJE, supera
+from item_race.metricas import Medida, Resumen
 
 
 def medida(valor, bajo, alto):
@@ -26,3 +27,34 @@ def medida(valor, bajo, alto):
 )
 def test_formato(texto, esperado):
     assert texto == esperado
+
+
+def grupo(log_loss, primero, ruido=0.01, ruido_del_acierto=0.01):
+    """Cada remuestreo mueve igual al modelo y al baseline, salvo por el ruido que se pida."""
+    azar = np.random.default_rng(0).normal(0, 1, 1000)
+    nada = medida(0, 0, 0)
+    return Grupo(
+        100,
+        Resumen(
+            Medida(log_loss, log_loss + ruido * azar),
+            Medida(primero, primero - ruido_del_acierto * azar),
+            nada,
+            nada,
+            nada,
+            nada,
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("modelo", "esperado"),
+    [
+        (grupo(0.8, 0.74), True),
+        (grupo(1.2, 0.74), False),  # acierta más, pero con peores probabilidades
+        (grupo(0.8, 0.60), False),
+        (grupo(0.99, 0.74, ruido=0.1), False),  # mejora, pero un intervalo llega a cero
+        (grupo(0.8, 0.67, ruido_del_acierto=0.1), False),
+    ],
+)
+def test_solo_supera_al_baseline_si_mejora_las_dos_sin_dudas(modelo, esperado):
+    assert supera(Pareja(modelo, grupo(1.0, 0.66))) == esperado

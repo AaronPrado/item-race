@@ -1,4 +1,4 @@
-"""Claves de las API de Riot y GRID."""
+"""Claves de las API de Riot y GRID, y los errores que comparten varias órdenes."""
 
 from pathlib import Path
 from typing import Literal
@@ -19,6 +19,10 @@ class ClaveRechazada(Exception):
 
 class ClaveEnUso(Exception):
     """Otro proceso pide datos con la misma clave, y entre los dos pasarían de sus límites."""
+
+
+class SinModelo(Exception):
+    """No hay ningún modelo entrenado que sirva."""
 
 
 class Claves(BaseSettings):

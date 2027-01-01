@@ -33,7 +33,7 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
-      - run: uv sync --locked
+      - run: uv sync --locked --group entrenar # con MLflow, para comprobar también el registro
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run ty check

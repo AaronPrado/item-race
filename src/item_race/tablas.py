@@ -55,7 +55,7 @@ COLUMNAS = {
     | _JUGADOR
     | {"minuto": "DOUBLE"}
     | _PROPIAS
-    | {"objetos": "INTEGER[]", "avance": "MAP(INTEGER, INTEGER)"}
+    | {"objetos": "INTEGER[]", "avance": "MAP(INTEGER, INTEGER)", "rivales": "VARCHAR[]"}
     | {"siguiente": "INTEGER", "siguiente_ms": "INTEGER"},
 }
 

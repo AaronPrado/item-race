@@ -5,6 +5,7 @@ import pytest
 from item_race import cli
 from item_race.bloques import BloquesSolapados, PartidasInsuficientes
 from item_race.config import ClaveEnUso, ClaveRechazada
+from item_race.modelo import ELEGIDOS, Ficha
 from item_race.tablas import InventariosIncorrectos, SinPartidas
 
 
@@ -43,6 +44,15 @@ def test_evaluar_explica_por_que_para(error, monkeypatch, capsys):
     monkeypatch.setattr("item_race.informe.generar", fallar)
     assert cli.main(["evaluar", "16.24"]) == 1
     assert capsys.readouterr().err == f"Error: {error}\n"
+
+
+def test_entrenar_dice_con_cuantas_partidas(monkeypatch, capsys):
+    ficha = Ficha("16.24", "", {"16.23": 3, "16.24": 2}, ELEGIDOS, (), "")
+    monkeypatch.setattr("item_race.modelo.guardar", lambda parche: ficha)
+    assert cli.main(["entrenar", "16.24"]) == 0
+    primera, segunda = capsys.readouterr().out.splitlines()
+    assert primera == "Entrenado con 5 clasificatorias, 2 de la 16.24"
+    assert segunda.endswith("16.24.joblib")
 
 
 @pytest.mark.parametrize(("opciones", "tipo"), [([], "ESPORTS"), (["--prueba"], "LOOPFEED")])
