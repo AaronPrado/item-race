@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import duckdb
 import numpy as np
@@ -77,7 +77,10 @@ def cargar(bd: duckdb.DuckDBPyConnection, bloque: Iterable[Inicio], catalogo: Ca
         WINDOW una AS (PARTITION BY partida, lado, rol, siguiente_ms)""",
         [partidas],
     )
-    fila = bd.execute("SELECT * EXCLUDE (objetos, avance) FROM filas ORDER BY fila").fetchnumpy()
+    fila = cast(
+        dict[str, np.ndarray],  # DuckDB declara que alguna columna puede ser de pandas, y estas no lo son
+        bd.execute("SELECT * EXCLUDE (objetos, avance) FROM filas ORDER BY fila").fetchnumpy(),
+    )
     tienen = bd.execute("SELECT fila, unnest(objetos) AS objeto FROM filas").fetchnumpy()
     avances = bd.execute(
         "SELECT fila, unnest(map_keys(avance)) AS objeto, unnest(map_values(avance)) AS oro FROM filas"

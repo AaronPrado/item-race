@@ -2,13 +2,13 @@
 
 Durante partidas profesionales de League of Legends, predice el siguiente objeto que completará cada campeón y muestra cuánto oro le falta para terminarlo, junto al de su rival de línea.
 
-Proyecto de portfolio, no comercial y sin ningún uso en apuestas. Está en construcción: ya sigue partidas en directo y guarda lo que predice, pero falta la página que lo enseñe.
+Proyecto de portfolio, no comercial y sin ningún uso en apuestas. Está en construcción: ya enseña en directo lo que predice un baseline, y falta un modelo que lo mejore.
 
 ## In English
 
 During professional League of Legends matches, item-race predicts the next item each champion will complete and shows how much gold they still need to finish it, next to their lane opponent.
 
-This is a non-commercial portfolio project in data and machine learning engineering, with no use in betting. It is a work in progress: so far it builds the catalog of completed items for each patch, downloads ranked matches from the Riot Games API, turns them into training tables and measures how often a baseline gets the next item right. It also follows live professional matches through GRID and stores the baseline's predictions, but there is no page to show them yet. The rest of the documentation is in Spanish.
+This is a non-commercial portfolio project in data and machine learning engineering, with no use in betting. It is a work in progress: so far it builds the catalog of completed items for each patch, downloads ranked matches from the Riot Games API, turns them into training tables and measures how often a baseline gets the next item right. It also follows live professional matches through GRID and shows the baseline's predictions on a local page. A model that beats the baseline is still missing. To see the page without any API key, with a simulated match, run `uv run item-race pagina --simulada`. The rest of the documentation is in Spanish.
 
 ## Instalación
 
@@ -34,6 +34,8 @@ uv run item-race procesar 16.23 16.24            # las convierte en tablas para 
 uv run item-race evaluar 16.24                   # mide cuánto acierta el baseline en un parche
 uv run item-race directo                         # sigue las partidas profesionales de hoy
 uv run item-race directo --prueba                # o unas viejas que GRID repite en bucle
+uv run item-race pagina                          # enseña lo que predice «directo»
+uv run item-race pagina --simulada               # o una partida inventada, sin claves ni datos
 ```
 
 Los datos se guardan en `data/`. El catálogo y las clasificatorias no se vuelven a pedir. El catálogo no necesita clave.
@@ -70,6 +72,15 @@ Las clasificatorias son de EUW, empezando por Challenger, y necesitan la de Riot
 - **Límites:** GRID admite 6 peticiones por minuto y serie, así que no puede haber dos `directo` a la vez.
 - **Objetos:** GRID no avisa de las compras. Un objeto cuenta como completado si sigue en el inventario 10 segundos después.
 
+`pagina` enseña lo que publica `directo`, que tiene que estar en marcha en otra terminal. Escribe la dirección que hay que abrir en el navegador, y se corta con Ctrl+C.
+
+- **Qué se ve:** los cinco pares de rivales de línea de cada partida en juego. De cada campeón, sus tres objetos más probables, con su probabilidad y el oro que le falta para cada uno. Se actualiza sola cada 10 segundos.
+- **Oro que falta:** es un cálculo. No predice cuál de los dos rivales completará antes su objeto.
+- **Retraso:** el tiempo que ha pasado desde lo que se ve.
+- **Datos viejos:** si pasan más de 30 segundos sin nada nuevo, avisa de que `directo` se ha parado o GRID no contesta.
+- **Partida simulada:** con `--simulada` no hacen falta claves ni datos. Los objetos y sus precios son los de la 16.24, y todo lo demás es inventado. Entre los minutos 16 y 17 no llegan datos, para que se vea el aviso.
+- **Solo en tu equipo:** no acepta conexiones de otros, porque Riot no permite una demo pública con una clave personal.
+
 ## Comprobaciones
 
 GitHub Actions pasa estas mismas y busca claves en todo el historial:
@@ -85,4 +96,8 @@ uv run pytest
 
 item-race and any product on it are not endorsed or sponsored by Riot Games or GRID.
 
-item-race is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+item-race isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+
+item-race was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.
+
+El logo de GRID es suyo y la licencia de este repositorio no lo cubre. Está en `src/item_race/logo_grid.svg` solo para el aviso que GRID exige junto a sus datos.

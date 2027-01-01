@@ -1,12 +1,20 @@
 """Lo que enseña la página: la última predicción de cada partida en juego, en SQLite."""
 
 import sqlite3
+from collections import defaultdict
 from collections.abc import Iterable
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 
+from item_race.config import RAIZ
+from item_race.estado import Puesto
 from item_race.prediccion import Prediccion
+
+RUTA = RAIZ / "data" / "directo" / "predicciones.sqlite"
 
 ESQUEMA = """
 BEGIN;
@@ -46,6 +54,46 @@ class Marca:
     segundos: int
     generada: datetime
     recibida: datetime
+
+
+@dataclass(frozen=True)
+class Opcion:
+    """Uno de los objetos que puede completar un campeón."""
+
+    objeto: str
+    probabilidad: float
+    oro_restante: int
+
+
+@dataclass(frozen=True)
+class Campeon:
+    nombre: str
+    opciones: tuple[Opcion, ...]  # de la más probable a la menos
+
+
+@dataclass(frozen=True)
+class EnJuego:
+    """Lo publicado de una partida."""
+
+    marca: Marca
+    campeones: dict[Puesto, Campeon]  # falta quien no tenga ningún objeto por completar
+
+
+def leer(ruta: Path) -> list[EnJuego]:
+    """Las partidas en juego, siempre en el mismo orden. Ninguna si `directo` no se ha ejecutado nunca."""
+    if not ruta.exists():
+        return []
+    with closing(sqlite3.connect(f"{ruta.as_uri()}?mode=ro", uri=True, autocommit=True)) as bd:
+        bd.execute("BEGIN")  # las dos tablas, del mismo instante
+        partidas = bd.execute("SELECT * FROM partidas ORDER BY serie").fetchall()
+        filas = bd.execute("SELECT * FROM predicciones ORDER BY serie, lado, rol, puesto").fetchall()
+    campeones: defaultdict[str, dict[Puesto, Campeon]] = defaultdict(dict)
+    for (serie, lado, rol, nombre), suyas in groupby(filas, key=itemgetter(0, 1, 2, 3)):
+        campeones[serie][lado, rol] = Campeon(nombre, tuple(Opcion(*fila[5:]) for fila in suyas))
+    return [
+        EnJuego(Marca(*marca, *map(datetime.fromisoformat, (generada, recibida))), campeones[serie])
+        for serie, *marca, generada, recibida in partidas
+    ]
 
 
 class Marcador:

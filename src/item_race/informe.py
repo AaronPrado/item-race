@@ -9,6 +9,7 @@ from item_race import tablas
 from item_race.bloques import Bloques
 from item_race.calibracion import Calibracion
 from item_race.config import RAIZ
+from item_race.estado import NOMBRE_DE_ROL
 from item_race.evaluacion import MEZCLAS, MINIMOS, SIN_PESO, Evaluacion, Grupo, evaluar
 from item_race.metricas import REMUESTREOS, TRAMO_MINIMO, Medida, Tramo
 
@@ -58,7 +59,6 @@ USOS = {  # en el orden de `Bloques`
     "Reajuste": "Contar las frecuencias de la prueba, junto con todas las anteriores",
     "Prueba": "Medir",
 }
-ROLES = {"TOP": "Top", "JUNGLE": "Jungla", "MIDDLE": "Medio", "BOTTOM": "Tirador", "UTILITY": "Apoyo"}
 
 
 def generar(
@@ -112,7 +112,7 @@ Si acierta, es cero.
 
 ## Por rol
 
-{_comparar({ROLES[rol]: grupo for rol, grupo in evaluacion.por_rol.items()})}
+{_comparar({NOMBRE_DE_ROL[rol]: grupo for rol, grupo in evaluacion.por_rol.items()})}
 
 ## Por parche
 

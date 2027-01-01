@@ -1,0 +1,166 @@
+/* Los grises salen del color del texto, para que valga lo mismo en claro y en oscuro. */
+
+[data-testid="stMainBlockContainer"] {
+    max-width: 68rem;
+    padding: 1.5rem 1.5rem 3rem;
+}
+
+[data-testid="stHeading"] h1 {
+    padding: 0;
+    font-size: 1.75rem;
+}
+
+.stHtml :is(h2, h3, p, dl, dd) {
+    margin: 0;
+    padding: 0;
+}
+
+/* Fondo negro también en claro: el logo oficial es blanco y no se puede retocar. */
+.grid {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    background: #000;
+    color: #fff;
+    font-size: 0.875rem;
+}
+
+.grid img {
+    height: 2.5rem;
+}
+
+.partida,
+.lineas {
+    container-type: inline-size;
+}
+
+/* Tres columnas: un equipo, el rol y el otro equipo. */
+.partida h2,
+.lineas section {
+    display: grid;
+    grid-template-columns: 1fr 4rem 1fr;
+    align-items: baseline;
+}
+
+.partida h2 {
+    margin-top: 0.5rem;
+    font-size: 1.5rem;
+}
+
+.partida h2 .lado-B {
+    grid-column: 3;
+}
+
+.partida dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 2rem;
+}
+
+.partida dl div {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.partida dd {
+    font-size: 1.125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.partida dt,
+.lineas h3,
+.lineas thead th + th,
+.lineas tbody tr + tr,
+footer p {
+    color: color-mix(in srgb, currentColor 75%, transparent);
+}
+
+.partida dt,
+.lineas h3,
+.lineas thead th + th,
+footer p {
+    font-size: 0.8125rem;
+    font-weight: 400;
+}
+
+/* El cuadrado dice de qué equipo es cada campeón. */
+.lado-A::before,
+.lado-B::before {
+    content: "";
+    display: inline-block;
+    width: 0.625em;
+    height: 0.625em;
+    margin-right: 0.5em;
+    border-radius: 0.125em;
+    background: #257de0;
+}
+
+.lado-B::before {
+    background: #ec4647;
+}
+
+.lineas section {
+    padding: 0.5rem 0;
+    border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.lineas h3 {
+    grid-area: 1 / 2;
+    text-align: center;
+}
+
+.lineas table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.lineas :is(th, td) {
+    padding: 0.0625rem 0;
+    border: 0;
+    text-align: right;
+    vertical-align: baseline;
+    font-weight: 400;
+}
+
+.lineas :is(th, td):first-child {
+    text-align: left;
+}
+
+.lineas thead th:first-child {
+    font-size: 1rem;
+}
+
+.lineas thead th + th {
+    width: 5.25rem;
+}
+
+.lineas thead th:first-child,
+.lineas tbody tr:first-child > * {
+    font-weight: 600;
+}
+
+/* Si no caben, uno debajo del otro. */
+@container (max-width: 44rem) {
+    .partida h2,
+    .lineas section {
+        grid-template-columns: 1fr;
+    }
+
+    .partida h2 .lado-B,
+    .lineas h3 {
+        grid-area: auto;
+        text-align: left;
+    }
+
+    .lineas section {
+        gap: 0.5rem;
+    }
+}
