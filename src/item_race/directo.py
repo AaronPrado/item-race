@@ -20,13 +20,13 @@ from item_race.baseline import Entrenado, entrenar
 from item_race.catalogo import Catalogo
 from item_race.config import RAIZ, ClaveEnUso, ClaveRechazada
 from item_race.grid import TURNO, Grid, GridNoResponde
-from item_race.marcador import Marca, Marcador
+from item_race.marcador import RUTA, Marca, Marcador
 from item_race.parches import ParcheDesconocido, numero_de_cliente
 from item_race.prediccion import predecir
 from item_race.snapshots import PartidaVista, SerieVista
 
 CRUDAS = RAIZ / "data" / "raw" / "grid"
-CARPETA = RAIZ / "data" / "directo"
+CARPETA = RUTA.parent
 RESPUESTA = "%Y%m%dT%H%M%S.%f%z.json.gz"  # el nombre de cada fichero es su hora de llegada
 
 PLAZO = timedelta(hours=12)  # se siguen las series que empiezan en este plazo, y se dejan si duran más
@@ -83,7 +83,7 @@ def seguir(
     """Sigue las series del día hasta que acaban todas. Si se corta, al repetirlo continúa donde estaba."""
     with duckdb.connect() as bd:
         tablas.abrir(bd, origen)  # si no hay, mejor saberlo ya que cuando empiece la partida
-    with _en_exclusiva(carpeta), closing(Marcador(carpeta / "predicciones.sqlite")) as marcador:
+    with _en_exclusiva(carpeta), closing(Marcador(carpeta / RUTA.name)) as marcador:
         _Recolector(grid, tipo, crudas, origen, marcador, avisar, ahora, dormir).seguir()
 
 

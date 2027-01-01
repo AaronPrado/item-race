@@ -61,3 +61,10 @@ def test_directo_explica_por_que_para(monkeypatch, capsys):
     monkeypatch.setattr("item_race.directo.seguir", fallar)
     assert cli.main(["directo"]) == 1
     assert capsys.readouterr().err == "Error: ya hay otro en marcha\n"
+
+
+@pytest.mark.parametrize(("opciones", "simulada"), [([], False), (["--simulada"], True)])
+def test_pagina_solo_simula_si_se_pide(opciones, simulada, monkeypatch, capsys):
+    monkeypatch.setattr("item_race.pagina.abrir", lambda *, simulada: print(simulada))
+    assert cli.main(["pagina", *opciones]) == 0
+    assert capsys.readouterr().out == f"{simulada}\n"

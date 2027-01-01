@@ -56,6 +56,10 @@ def main(argumentos: Sequence[str] | None = None) -> int:
     orden.add_argument("--prueba", action="store_true", help="con las partidas viejas que GRID repite en bucle")
     orden.set_defaults(ejecutar=_directo)
 
+    orden = ordenes.add_parser("pagina", help="abre la página que enseña lo que predice «directo»")
+    orden.add_argument("--simulada", action="store_true", help="con una partida inventada, sin claves ni datos")
+    orden.set_defaults(ejecutar=_pagina)
+
     opciones = analizador.parse_args(argumentos)
     try:
         opciones.ejecutar(opciones)
@@ -94,6 +98,12 @@ def _directo(opciones: argparse.Namespace) -> None:
     grid = Grid(Claves().exigir("grid_api_key"))
     seguir(grid, DE_PRUEBA if opciones.prueba else PROFESIONALES)
     print(f"Peticiones a GRID: {grid.peticiones}")
+
+
+def _pagina(opciones: argparse.Namespace) -> None:
+    from item_race.pagina import abrir  # aquí, por lo mismo
+
+    abrir(simulada=opciones.simulada)
 
 
 def _catalogo(opciones: argparse.Namespace) -> None:

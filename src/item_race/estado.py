@@ -3,6 +3,7 @@
 from dataclasses import dataclass, replace
 
 ROLES = ("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY")
+NOMBRE_DE_ROL = {"TOP": "Top", "JUNGLE": "Jungla", "MIDDLE": "Medio", "BOTTOM": "Tirador", "UTILITY": "Apoyo"}
 LADOS = ("A", "B")  # A es el equipo azul y B, el rojo
 
 type Puesto = tuple[str, str]  # lado y rol, por ejemplo ("A", "TOP")
