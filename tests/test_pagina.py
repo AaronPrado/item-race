@@ -46,6 +46,12 @@ sys.exit(cli.main(["pagina"]))
 """
 
 
+@pytest.fixture(autouse=True)
+def _mismo_main(monkeypatch):
+    """`AppTest` cambia `__main__` y no lo devuelve, y sin el suyo fallan los procesos que lanza `procesar`."""
+    monkeypatch.setitem(sys.modules, "__main__", sys.modules["__main__"])
+
+
 @pytest.fixture
 def ruta(tmp_path):
     return tmp_path / "predicciones.sqlite"
