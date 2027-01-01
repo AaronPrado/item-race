@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from simulacion import fichero, objeto
 
 from item_race import catalogo, cli
-from item_race.catalogo import cargar, cargar_campeones, comparar, interpretar
+from item_race.catalogo import ATRIBUTOS, cargar, cargar_campeones, comparar, interpretar
 from item_race.parches import ParcheDesconocido
 
 ESPADA = {"1036": objeto("Espada", 350, a=[3031])}
@@ -70,6 +70,15 @@ def test_un_componente_usado_es_el_mismo_objeto():
         "2423": objeto("Otro sin receta", 1600, a=[3157]),
     }
     assert interpretar(fichero(ESPADA | reloj | brazales)).transformaciones == {2421: 2420}
+
+
+def test_lee_las_etiquetas_y_los_atributos_de_cada_objeto():
+    datos = objeto("Escudo", 2500, etiquetas=["Armor", "Health"]) | {"stats": {"FlatArmorMod": 50, "Otro": 3}}
+    escudo = interpretar(fichero({"1": datos})).objetos[1]
+    assert escudo.etiquetas == ("Armor", "Health")
+    assert dict(zip(ATRIBUTOS.values(), escudo.atributos, strict=True)) == dict.fromkeys(ATRIBUTOS.values(), 0) | {
+        "armadura": 50
+    }
 
 
 def test_que_completados_usan_cada_componente():

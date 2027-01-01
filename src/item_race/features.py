@@ -3,7 +3,7 @@
 from typing import Any
 
 from item_race.catalogo import Catalogo, Objeto
-from item_race.estado import Partida, Puesto
+from item_race.estado import LADOS, ROLES, Partida, Puesto
 
 MINUTO = 60_000  # ms
 VENTANA = 4 * MINUTO  # para los ingresos recientes
@@ -15,6 +15,8 @@ def calcular(partida: Partida, catalogo: Catalogo) -> list[dict[str, Any]]:
     La partida llega cortada en ese instante, así que nada posterior puede influir.
     """
     ahora = partida.instantes[-1]
+    # Los cinco campeones del otro equipo, en el orden de ROLES: así se sabe cuál es el rival de línea.
+    rivales = {lado: [partida.campeones[otro, rol] for rol in ROLES] for lado, otro in (LADOS, LADOS[::-1])}
     filas = []
     for (lado, rol), campeon in partida.campeones.items():
         inventario = ahora.jugadores[lado, rol].inventario
@@ -28,6 +30,7 @@ def calcular(partida: Partida, catalogo: Catalogo) -> list[dict[str, Any]]:
                 **_propias(partida, (lado, rol), avance, catalogo),
                 "objetos": _completados(inventario, catalogo),
                 "avance": avance,
+                "rivales": rivales[lado],
             }
         )
     return filas

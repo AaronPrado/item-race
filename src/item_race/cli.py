@@ -9,7 +9,7 @@ import httpx
 
 from item_race.bloques import BloquesSolapados, PartidasInsuficientes
 from item_race.catalogo import Catalogo, cargar, comparar
-from item_race.config import ClaveEnUso, ClaveRechazada, Claves, FaltaClave
+from item_race.config import ClaveEnUso, ClaveRechazada, Claves, FaltaClave, SinModelo
 from item_race.descarga import descargar
 from item_race.parches import ParcheDesconocido
 from item_race.riot import Riot, RiotNoResponde
@@ -25,6 +25,7 @@ ERRORES_CON_EXPLICACION = (
     InventariosIncorrectos,
     PartidasInsuficientes,
     BloquesSolapados,
+    SinModelo,
 )
 
 
@@ -48,9 +49,13 @@ def main(argumentos: Sequence[str] | None = None) -> int:
     orden.add_argument("parches", nargs="+", metavar="parche", help="por ejemplo, 16.23 16.24")
     orden.set_defaults(ejecutar=_procesar)
 
-    orden = ordenes.add_parser("evaluar", help="mide cuánto acierta el baseline en un parche y escribe el informe")
-    orden.add_argument("parche", help="por ejemplo, 16.24; se ajusta con los anteriores que haya en las tablas")
+    orden = ordenes.add_parser("evaluar", help="compara el modelo con el baseline en un parche y escribe el informe")
+    orden.add_argument("parche", help="por ejemplo, 16.24; se entrena con los anteriores que haya en las tablas")
     orden.set_defaults(ejecutar=_evaluar)
+
+    orden = ordenes.add_parser("entrenar", help="entrena con todas las partidas el modelo que usa «directo»")
+    orden.add_argument("parche", help="el de las partidas que se van a predecir, por ejemplo, 16.24")
+    orden.set_defaults(ejecutar=_entrenar)
 
     orden = ordenes.add_parser("directo", help="sigue las partidas profesionales de hoy y predice el siguiente objeto")
     orden.add_argument("--prueba", action="store_true", help="con las partidas viejas que GRID repite en bucle")
@@ -86,9 +91,19 @@ def _procesar(opciones: argparse.Namespace) -> None:
 
 
 def _evaluar(opciones: argparse.Namespace) -> None:
-    from item_race.informe import generar  # aquí, porque scipy tarda un segundo y las demás órdenes no lo usan
+    from item_race import experimentos  # aquí, porque scikit-learn tarda un segundo y las demás órdenes no lo usan
+    from item_race.informe import generar, ruta
 
-    generar(opciones.parche)
+    evaluacion = generar(opciones.parche)
+    experimentos.registrar(evaluacion, ruta(evaluacion.parche))
+
+
+def _entrenar(opciones: argparse.Namespace) -> None:
+    from item_race.modelo import CARPETA, guardar  # aquí, por lo mismo
+
+    ficha = guardar(opciones.parche)
+    print(f"Entrenado con {ficha.total} clasificatorias, {ficha.partidas.get(ficha.parche, 0)} de la {ficha.parche}")
+    print(f"Modelo en {CARPETA / ficha.parche}.joblib")
 
 
 def _directo(opciones: argparse.Namespace) -> None:

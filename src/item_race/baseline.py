@@ -3,21 +3,18 @@
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import NamedTuple
 
 import duckdb
 import numpy as np
 
-from item_race import tablas
 from item_race.bloques import Inicio
 from item_race.catalogo import Catalogo
 from item_race.estado import ROLES
+from item_race.situaciones import Quien, Situaciones
 
 NUMEROS = 4  # el primer objeto de cada jugador, el segundo, el tercero y los demás, que son pocos y van juntos
 SUELO = 0.1  # veces que se da por completado cada objeto en cada rol y número, para que ninguno se quede en cero
-
-type Quien = tuple[str, str]  # campeón y rol
 
 
 class Cuenta(NamedTuple):
@@ -53,29 +50,16 @@ class Baseline:
     por_rol: dict[str, np.ndarray]  # frecuencias, con una fila por número de objeto
     por_campeon: dict[Quien, np.ndarray]
 
-    def probabilidades(self, quienes: Sequence[Quien], tiene: np.ndarray, avance: np.ndarray) -> np.ndarray:
-        """Una fila por jugador, que suma 1. Los objetos que ya tiene quedan en cero."""
+    def probabilidades(self, situaciones: Situaciones) -> np.ndarray:
+        """Una fila por situación, que suma 1. Los objetos que ya tiene quedan en cero."""
+        quienes, tiene = situaciones.quienes, situaciones.tiene
         distintos = {quien: n for n, quien in enumerate(dict.fromkeys(quienes))}
         frecuencias = np.array([self.por_campeon.get(quien, self.por_rol[quien[1]]) for quien in distintos])
         numero = np.minimum(tiene.sum(axis=1), NUMEROS - 1)
         puntos = frecuencias[[distintos[quien] for quien in quienes], numero]
-        puntos *= np.maximum(avance / self.precios, self.ajustes.minimo)
+        puntos *= np.maximum(situaciones.avance / self.precios, self.ajustes.minimo)
         puntos[tiene] = 0
         return elevar(puntos, self.ajustes.potencia)
-
-
-class Entrenado(NamedTuple):
-    baseline: Baseline
-    partidas: int
-    del_parche: int  # cuántas son del parche que se predice
-
-
-def entrenar(parche: str, catalogo: Catalogo, carpeta: Path = tablas.CARPETA) -> Entrenado:
-    """El baseline ajustado con todas las partidas de las tablas, para predecir las que se juegan ahora."""
-    with duckdb.connect() as bd:
-        partidas = tablas.abrir(bd, carpeta)
-        baseline = ajustar(contar(bd, partidas, parche), catalogo, ELEGIDOS)
-    return Entrenado(baseline, len(partidas), sum(inicio.parche == parche for inicio in partidas))
 
 
 def contar(bd: duckdb.DuckDBPyConnection, partidas: Sequence[Inicio], actual: str) -> list[Cuenta]:

@@ -1,7 +1,8 @@
 """Una partida inventada, para ver la página sin claves ni datos de GRID.
 
 Solo son reales los objetos, con sus recetas y sus precios. Recorre el mismo camino que una de verdad: predice la
-fórmula del baseline, se publica en SQLite y de ahí la lee la página.
+fórmula del baseline, porque no puede contar con ningún modelo entrenado, se publica en SQLite y de ahí la lee la
+página.
 """
 
 import time

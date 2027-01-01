@@ -66,6 +66,13 @@ def test_features_de_un_jugador():
     assert fila["falta"] == 2900 - 1400 - 100
 
 
+def test_los_rivales_son_los_del_otro_equipo_por_orden_de_rol():
+    filas = features.calcular(interpretar(leida(), CATALOGO), CATALOGO)
+    azules, rojos = [f"Campeón {j}" for j in range(1, 6)], [f"Campeón {j}" for j in range(6, 11)]
+    assert {fila["lado"]: fila["rivales"] for fila in filas} == {"A": rojos, "B": azules}
+    assert all(len(fila["rivales"]) == 5 and fila["campeon"] not in fila["rivales"] for fila in filas)
+
+
 def test_sin_componentes_le_falta_el_mas_barato():
     fila = en_minuto(10)["A", "TOP"]
     assert (fila["avance"], fila["falta"]) == ({}, 2900 - 100)
